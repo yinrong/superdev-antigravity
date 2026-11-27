@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+*.db
+*.tmp
+.superdev/.runtime/
+.superdev/projection.db*
+.superdev/gate_receipt.json
+.superdev/council_runs/
+.superdev/events.jsonl
+.superdev/events.jsonl.fired
+.tmp/
+node_modules/

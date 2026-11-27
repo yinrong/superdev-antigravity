@@ -1,0 +1,19 @@
+items:
+- id: IN-001
+  text: Support native Antigravity plugins, hooks, and run_workflow orchestration alongside superdev's deterministic reliability core.
+  source: user
+  status: embedded
+  kind: task
+  embedded_ref: plan:T04-antigravity-native
+  clarifications: []
+  created_at: '2026-11-28T00:00:00+00:00'
+  updated_at: '2026-11-28T00:00:00+00:00'
+- id: IN-002
+  text: Capture user instructions into intake, clarify ambiguities, classify, and embed into permanent project artifacts so review roles and bugs are never forgotten.
+  source: user
+  status: embedded
+  kind: spec_change
+  embedded_ref: spec:docs/REQUIREMENTS.md
+  clarifications: []
+  created_at: '2026-11-28T00:00:00+00:00'
+  updated_at: '2026-11-28T00:00:00+00:00'

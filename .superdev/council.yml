@@ -1,0 +1,25 @@
+roles:
+- id: architecture-security-critic
+  title: Architecture & Security Critic
+  prompt: >-
+    Verify module boundaries in superdev_agy/, confirm zero credentials/PII or
+    hardcoded user paths appear anywhere in tracked files, and verify Stop hook
+    anti-loop guards (terminationReason and max_stop_retries) are enforced.
+  veto: true
+  required: true
+  required_artifacts:
+  - docs/REQUIREMENTS.md
+  - docs/ARCHITECTURE.md
+  model_tier: inherit
+- id: antigravity-contract-critic
+  title: Antigravity Plugin & Workflow Contract Critic
+  prompt: >-
+    Verify plugin/plugin.json, plugin/hooks.json (placed directly at plugin root),
+    plugin/rules/AGENTS.md (no YAML frontmatter), plugin/skills/*/SKILL.md, and
+    workflows/*.py conform strictly to Antigravity customization contracts.
+  veto: false
+  required: true
+  required_artifacts:
+  - plugin/plugin.json
+  - plugin/hooks.json
+  model_tier: inherit

@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python-version: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package with dev extras
+        run: python -m pip install -e ".[dev]"
+      - name: Run full test suite
+        run: python -m pytest -v
+      - name: Run offline lifecycle demo
+        run: python examples/see_antigravity_lifecycle.py
+      - name: Run self-hosting checks
+        run: |
+          python superdev_agy_cli.py check .superdev/plan.yml
+          python superdev_agy_cli.py verify .superdev/events.jsonl
+          python superdev_agy_cli.py doctor

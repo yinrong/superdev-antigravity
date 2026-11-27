@@ -1,0 +1,8 @@
+worked:
+- pattern: tree-fingerprint-gating
+  note: Bind both gate_receipt.json and council_runs/latest.json to compute_tree_fingerprint so late edits invalidate stale approvals automatically.
+pitfall:
+- pattern: windows-sqlite-cleanup
+  note: Always close Projection sqlite3 connections via context manager before cleaning temporary test directories on Windows.
+- pattern: stop-hook-infinite-loop
+  note: Always short-circuit Stop hooks when terminationReason != NO_TOOL_CALL or continuationActive exceeds max_stop_retries.

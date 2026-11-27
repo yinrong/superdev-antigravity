@@ -1,0 +1,13 @@
+steps:
+- name: pytest
+  command:
+  - python
+  - -m
+  - pytest
+  - -q
+  timeout: 180
+- name: demo
+  command:
+  - python
+  - examples/see_antigravity_lifecycle.py
+  timeout: 60

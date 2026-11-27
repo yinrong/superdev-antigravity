@@ -1,0 +1,15 @@
+{
+  "name": "superdev-antigravity",
+  "displayName": "Superdev for Antigravity",
+  "description": "Execution-reliability and information-flow control tower for Google Antigravity: captures user requirements, runs permanent Review Councils, enforces UFB zero-regression, and guards Stop gates.",
+  "logo": "assets/logo.svg",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yinrong/superdev-antigravity"
+  },
+  "suggestedPrompts": [
+    "Capture my feedback into the superdev intake ledger, clarify ambiguities, and embed it cleanly",
+    "Run the permanent Review Council workflow against the current workspace changes",
+    "Audit .superdev/ readiness, run the quality gate, and show any Stop blockers"
+  ]
+}

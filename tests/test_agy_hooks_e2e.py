@@ -1,0 +1,110 @@
+import json
+import os
+import subprocess
+import sys
+
+from superdev_agy.council import CouncilRegistry, RoleVerdict
+from superdev_agy.fingerprint import compute_tree_fingerprint
+from superdev_agy.gate import GatePipeline
+from superdev_agy.installer import init_project
+from superdev_agy.intake import IntakeLedger
+from superdev_agy.ufb import UfbLedger
+
+
+def _run_hook(event: str, payload: dict, env_extra: dict | None = None) -> dict:
+    env = {**os.environ, **(env_extra or {})}
+    proc = subprocess.run(
+        [sys.executable, "-m", "superdev_agy.agy_hooks", event],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        env=env,
+    )
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
+
+
+def test_hooks_e2e_lifecycle_boundaries_and_antiloop(tmp_path):
+    # Outside any .superdev project -> graceful pass-through
+    other_dir = tmp_path / "unrelated"
+    other_dir.mkdir()
+    assert _run_hook("Stop", {"cwd": str(other_dir)})["decision"] == "allow"
+    assert _run_hook("PreToolUse", {"cwd": str(other_dir), "toolCall": {"name": "write_file", "args": {"Path": "a.py"}}})["decision"] == "allow"
+
+    # Real superdev project
+    repo = tmp_path / "proj"
+    sd = init_project(repo, mode="strict", with_plugin=False)
+    (repo / "src").mkdir()
+    (repo / "src" / "app.py").write_text("def ok(): return True\n", encoding="utf-8")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_smoke.py").write_text("from src.app import ok\ndef test_ok(): assert ok()\n", encoding="utf-8")
+    (sd / "gate.yml").write_text(
+        f"steps:\n  - name: smoke\n    command: ['{sys.executable}', '-c', 'print(1)']\n",
+        encoding="utf-8",
+    )
+
+    # 1. SessionStart injects control card
+    ss = _run_hook("SessionStart", {"workspacePaths": [str(repo)]})
+    assert "injectSteps" in ss
+    assert "superdev-antigravity" in ss["injectSteps"][0]["systemMessage"]["systemMessage"]
+
+    # 2. PreToolUse enforces manager & task file isolation + forbids test deletion
+    deny_mgr = _run_hook(
+        "PreToolUse",
+        {"cwd": str(repo), "toolCall": {"name": "write_file", "args": {"Path": str(repo / "src" / "app.py")}}},
+        env_extra={"SUPERDEV_ROLE": "manager"},
+    )
+    assert deny_mgr["decision"] == "deny"
+
+    deny_git = _run_hook(
+        "PreToolUse",
+        {"cwd": str(repo), "toolCall": {"name": "run_command", "args": {"CommandLine": "git commit -m hi"}}},
+        env_extra={"SUPERDEV_ROLE": "manager"},
+    )
+    assert deny_git["decision"] == "deny"
+
+    deny_del = _run_hook(
+        "PreToolUse",
+        {"cwd": str(repo), "toolCall": {"name": "run_command", "args": {"CommandLine": "rm tests/test_smoke.py"}}},
+    )
+    assert deny_del["decision"] == "deny"
+
+    # 3. PostToolUse + PreInvocation surface invalid ledger warnings once
+    bad_plan = sd / "plan.yml"
+    orig_plan = bad_plan.read_text(encoding="utf-8")
+    bad_plan.write_text("project: x\ntasks: []\n", encoding="utf-8")
+    assert _run_hook("PostToolUse", {"cwd": str(repo), "toolCall": {"name": "edit_file", "args": {"Path": ".superdev/plan.yml"}}}) == {}
+    pre = _run_hook("PreInvocation", {"cwd": str(repo)})
+    assert "injectSteps" in pre
+    assert _run_hook("PreInvocation", {"cwd": str(repo)}) == {}  # acknowledged, no spam
+    bad_plan.write_text(orig_plan, encoding="utf-8")
+
+    # 4. Stop blocks when intake unclassified, UFB open, gate unrun, or council missing
+    IntakeLedger(sd / "intake.yml").capture("New requirement")
+    UfbLedger(sd / "ufb.yml").add("Broken button")
+    stop1 = _run_hook("Stop", {"cwd": str(repo), "conversationId": "c1", "terminationReason": "NO_TOOL_CALL"})
+    assert stop1["decision"] == "continue"
+    assert "unclassified intake" in stop1["reason"]
+    assert "UFB" in stop1["reason"]
+
+    # 5. Anti-loop guard: continuationActive after max_stop_retries allows stop
+    _run_hook("Stop", {"cwd": str(repo), "conversationId": "c1", "continuationActive": True, "terminationReason": "NO_TOOL_CALL"})
+    stop_cap = _run_hook("Stop", {"cwd": str(repo), "conversationId": "c1", "continuationActive": True, "terminationReason": "NO_TOOL_CALL"})
+    assert stop_cap["decision"] == "allow"
+
+    # Non-NO_TOOL_CALL always allows stop immediately
+    assert _run_hook("Stop", {"cwd": str(repo), "conversationId": "c2", "terminationReason": "USER_CANCELED"})["decision"] == "allow"
+
+    # 6. Resolve intake + link UFB test + run Gate + record Council PASS -> Stop allows!
+    IntakeLedger(sd / "intake.yml").classify_and_embed("IN-001", "spec_change", {"doc_path": "docs/README.md"}, repo)
+    UfbLedger(sd / "ufb.yml").link_test("UFB-01", "tests/test_smoke.py")
+    res, receipt = GatePipeline.from_config(repo).run_and_record(repo)
+    assert res.green
+    fp = compute_tree_fingerprint(repo)
+    reg = CouncilRegistry(sd)
+    reg.record_verdicts([RoleVerdict(role_id=r.id, verdict="PASS", summary="ok") for r in reg.load_roles()], fp)
+
+    stop_pass = _run_hook("Stop", {"cwd": str(repo), "conversationId": "c3", "terminationReason": "NO_TOOL_CALL"})
+    assert stop_pass["decision"] == "allow"

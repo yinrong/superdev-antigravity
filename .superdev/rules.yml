@@ -1,0 +1,16 @@
+rules:
+- id: R-01
+  title: Information Flow SSOT
+  description: Capture every user requirement, feedback bug, or review constraint into .superdev/intake.yml and embed it before closing in strict mode.
+  severity: must
+  created_at: '2026-11-28T00:00:00+00:00'
+- id: R-02
+  title: Bounded Synchronous Hooks
+  description: Hooks must stay fast and deterministic; never run polling loops inside Stop and always respect terminationReason and max_stop_retries.
+  severity: must
+  created_at: '2026-11-28T00:00:00+00:00'
+- id: R-03
+  title: Real Evidence Only
+  description: Keep unit-mock results distinct from real-git/real-process/live-workflow acceptance and scan tests for backdoor bypasses.
+  severity: must
+  created_at: '2026-11-28T00:00:00+00:00'
