@@ -21,3 +21,11 @@ When `.superdev/plan.yml` exists in the workspace, follow this deterministic wor
 
 5. **Two-Red Research Discipline**
    - After two consecutive test failures on a task, stop guessing: roll back to the green baseline, consult `.superdev/kb.yml`, and cite concrete research findings before trying a new direction.
+
+6. **Feishu Beta Delivery & Zero-Bother Process Self-Evolution (`superdev-beta`)**
+   - After each iteration passes gate and Review Council, send a concise beta notice via `superdev-agy beta send` (<=5 lines, <=150 chars) and wait cleanly for human feedback (`awaiting_feedback`).
+   - Next phase is locked (`superdev-agy beta can-advance`) until the human approves the beta.
+   - Whenever beta feedback arrives, execute BOTH tracks before re-sending or closing:
+     - **Track A (Zero-Bother Reflection)**: diagnose what extra reading/action/reply/thinking the human suffered and permanently upgrade the lightest effective layer (`test_or_gate` > `rule_or_checklist` > `workflow_or_node` > `new_role`) with a verified `upgrade_ref` via `superdev-agy beta reflect`.
+     - **Track B (Fix & Regression)**: fix the issue, link a non-backdoor `UFB-XX` test, re-run `gate run` + `superdev_council_workflow.py`, and re-send the updated beta.
+

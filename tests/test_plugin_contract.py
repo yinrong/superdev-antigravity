@@ -25,7 +25,7 @@ def test_plugin_bundle_matches_antigravity_spec():
     assert not rules_md.lstrip().startswith("---")
 
     # Every skill SKILL.md must carry YAML frontmatter with name and description
-    for skill_name in ("superdev-intake", "superdev-dispatch", "superdev-council"):
+    for skill_name in ("superdev-intake", "superdev-dispatch", "superdev-council", "superdev-beta"):
         sk = (plugin_dir / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
         assert sk.startswith("---")
         assert f"name: {skill_name}" in sk
@@ -34,7 +34,11 @@ def test_plugin_bundle_matches_antigravity_spec():
 
 def test_workflow_scripts_compile_with_top_level_await():
     wf_dir = ROOT / "workflows"
-    for name in ("superdev_council_workflow.py", "superdev_dispatch_workflow.py"):
+    for name in (
+        "superdev_council_workflow.py",
+        "superdev_dispatch_workflow.py",
+        "superdev_beta_reflection_workflow.py",
+    ):
         src = (wf_dir / name).read_text(encoding="utf-8")
         compile(src, str(wf_dir / name), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
         assert "await parallel(" in src

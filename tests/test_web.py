@@ -1,9 +1,15 @@
 import json
+import sys
 import urllib.error
 import urllib.request
 
+from superdev_agy.beta import BetaLedger
+from superdev_agy.council import CouncilRegistry, RoleVerdict
 from superdev_agy.events import EventLog
+from superdev_agy.fingerprint import compute_tree_fingerprint
+from superdev_agy.gate import GatePipeline, GateStep
 from superdev_agy.installer import init_project
+from superdev_agy.intake import IntakeLedger
 from superdev_agy.projection import Projection
 from superdev_agy.web import DecisionWeb
 
@@ -61,6 +67,30 @@ def test_web_console_endpoints_auth_and_xss_escape(tmp_path):
             res_dec = json.loads(r.read().decode())
             assert res_dec["ok"] is True
             assert res_dec["action"] == "Change strategy"
+
+        # Beta API routes (satisfy strict readiness first)
+        IntakeLedger(sd / "intake.yml").classify_and_embed("IN-001", "spec_change", {"doc_path": "README.md"}, tmp_path)
+        GatePipeline([GateStep(name="ok", command=[sys.executable, "-c", "print(1)"])]).run_and_record(tmp_path)
+        reg = CouncilRegistry(sd)
+        reg.record_verdicts(
+            [RoleVerdict(role_id=r.id, verdict="PASS", summary="ok") for r in reg.load_roles()],
+            compute_tree_fingerprint(tmp_path),
+        )
+        BetaLedger(sd).send_beta(tmp_path, iteration="i1", version="v1", summary="Init", dry_run=True)
+        with urllib.request.urlopen(f"{base}/api/beta?token=secret-tok", timeout=5) as r:
+            bdata = json.loads(r.read().decode())
+            assert bdata["can_advance_next_phase"] is False
+            assert bdata["latest"]["id"] == "BETA-R01"
+
+        req_fb = urllib.request.Request(
+            f"{base}/api/beta/feedback?token=secret-tok",
+            data=json.dumps({"text": "通过"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_fb, timeout=5) as r:
+            fb_res = json.loads(r.read().decode())
+            assert fb_res["outcome"] == "approved"
     finally:
         server.shutdown()
         server.server_close()

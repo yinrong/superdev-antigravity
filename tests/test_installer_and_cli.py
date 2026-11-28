@@ -23,6 +23,21 @@ def test_cli_init_intake_ufb_rule_gate_doctor_and_demo(tmp_path):
     assert cli_main(["council", "--project", str(repo), "list", "--json"]) == 0
     assert cli_main(["rule", "--project", str(repo), "add", "--id", "R-1", "--title", "Rule1", "--description", "Always test"]) == 0
     assert "Rule1" in (repo / "AGENTS.md").read_text(encoding="utf-8")
+    assert cli_main(["beta", "--project", str(repo), "status", "--json"]) == 0
+    assert cli_main(["beta", "--project", str(repo), "can-advance"]) == 0
+    assert cli_main(["mode", "explore", "--project", str(repo)]) == 0
+    assert cli_main(["beta", "--project", str(repo), "send", "--iteration", "i1", "--version", "v0.1", "--summary", "Ready", "--dry-run"]) == 0
+    assert cli_main(["beta", "--project", str(repo), "receive", "字体太小"]) == 0
+    assert cli_main([
+        "beta", "--project", str(repo), "reflect",
+        "--human-cost", "extra_read",
+        "--why-missed", "No font size rule",
+        "--upgrade-kind", "rule_or_checklist",
+        "--upgrade-ref", "rule:R-1",
+    ]) == 0
+    assert cli_main(["beta", "--project", str(repo), "approve", "--text", "通过"]) == 0
+    assert cli_main(["beta", "--project", str(repo), "can-advance"]) == 0
+    assert cli_main(["mode", "strict", "--project", str(repo)]) == 0
     assert cli_main(["doctor", str(repo)]) == 0
 
     hooks_json = json.loads((repo / ".agents" / "plugins" / "superdev-antigravity" / "hooks.json").read_text(encoding="utf-8"))

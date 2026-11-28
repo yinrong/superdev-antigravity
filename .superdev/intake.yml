@@ -17,3 +17,12 @@ items:
   clarifications: []
   created_at: '2026-11-28T00:00:00+00:00'
   updated_at: '2026-11-28T00:00:00+00:00'
+- id: IN-003
+  text: Deliver beta builds via Feishu after each iteration, wait for feedback, run Track A zero-bother process reflection plus Track B fixes and regression tests, and unlock next phase only after approval.
+  source: user
+  status: embedded
+  kind: task
+  embedded_ref: plan:T05-beta-feishu-self-evolution
+  clarifications: []
+  created_at: '2026-11-28T07:01:15+00:00'
+  updated_at: '2026-11-28T07:05:00+00:00'

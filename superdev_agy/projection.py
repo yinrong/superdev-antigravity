@@ -50,6 +50,11 @@ CREATE TABLE IF NOT EXISTS council_runs (
   run_id TEXT PRIMARY KEY, tree_fingerprint TEXT,
   recorded_at TEXT, verdicts_json TEXT
 );
+CREATE TABLE IF NOT EXISTS beta_rounds (
+  round_id TEXT PRIMARY KEY, iteration TEXT, version TEXT,
+  status TEXT, feedback_count INTEGER, reflection_count INTEGER,
+  sent_at TEXT, approved_at TEXT
+);
 """
 
 TABLES = (
@@ -61,6 +66,7 @@ TABLES = (
     "intake_items",
     "ufb_items",
     "council_runs",
+    "beta_rounds",
 )
 
 
@@ -170,6 +176,32 @@ class Projection:
         self.conn.commit()
         return 1
 
+    def refresh_beta(self, superdev_dir: str | Path) -> int:
+        from superdev_agy.beta import BetaLedger
+
+        rounds = BetaLedger(superdev_dir).load()
+        self.conn.execute("DELETE FROM beta_rounds")
+        for r in rounds:
+            self.conn.execute(
+                """
+                INSERT INTO beta_rounds
+                    (round_id, iteration, version, status, feedback_count, reflection_count, sent_at, approved_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    r.id,
+                    r.iteration,
+                    r.version,
+                    r.status,
+                    len(r.feedbacks),
+                    len(r.reflections),
+                    r.sent_at,
+                    r.approved_at,
+                ),
+            )
+        self.conn.commit()
+        return len(rounds)
+
     def refresh_all(self, project_dir: str | Path) -> dict[str, int]:
         _, sd_dir = ledger.resolve_project_roots(project_dir)
         counts = {
@@ -177,6 +209,7 @@ class Projection:
             "intake": self.refresh_intake(sd_dir / "intake.yml"),
             "ufb": self.refresh_ufb(sd_dir / "ufb.yml"),
             "council_runs": self.refresh_council(sd_dir),
+            "beta_rounds": self.refresh_beta(sd_dir),
         }
         return counts
 

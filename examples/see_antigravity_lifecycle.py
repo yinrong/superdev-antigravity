@@ -19,16 +19,19 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from superdev_agy import agy_hooks  # noqa: E402
+from superdev_agy.beta import BetaLedger  # noqa: E402
 from superdev_agy.clarify import Clarifier  # noqa: E402
 from superdev_agy.council import CouncilRegistry, RoleVerdict  # noqa: E402
 from superdev_agy.engines import EchoEngine, GitOps, RegressionResult  # noqa: E402
 from superdev_agy.events import EventLog  # noqa: E402
+from superdev_agy.feishu import MockFeishuTransport  # noqa: E402
 from superdev_agy.fingerprint import compute_tree_fingerprint  # noqa: E402
 from superdev_agy.gate import GatePipeline, GateStep  # noqa: E402
 from superdev_agy.installer import init_project  # noqa: E402
 from superdev_agy.intake import IntakeLedger  # noqa: E402
 from superdev_agy.redgreen import REASON_CITED, RedGreenLoop, TaskSpec  # noqa: E402
 from superdev_agy.research import KnowledgeBase  # noqa: E402
+from superdev_agy.rules import RulesRegistry  # noqa: E402
 from superdev_agy.ufb import UfbLedger  # noqa: E402
 
 
@@ -149,10 +152,84 @@ def main() -> int:
     say("STOP-HOOK", f"After fresh council PASS: decision={stop_ok['decision']}")
     assert stop_ok["decision"] == "allow"
 
+    # 5. Feishu Beta Loop + Zero-Bother Process Self-Evolution
+    transport = MockFeishuTransport()
+    beta = BetaLedger(sd)
+    r1_beta, msg1 = beta.send_beta(
+        tmp,
+        iteration="iter-1",
+        version="v0.1.0-beta.1",
+        summary="完成新手建档与首屏渲染修复",
+        preview_url="http://127.0.0.1:8780",
+        transport=transport,
+        event_log=log,
+    )
+    say("FEISHU-BETA", f"Sent {r1_beta.id} ({len(msg1)} chars), status={r1_beta.status}")
+    assert agy_hooks.handle_stop(stop_payload)["decision"] == "allow"
+    assert beta.can_advance_next_phase()[0] is False
+
+    # Human reports friction -> Stop blocks until Track A reflection + Track B fix + re-send
+    transport.queue_reply("入口还要自己找路径，多点了好几次")
+    r1_fb, outcome = beta.poll_feishu(tmp, transport, event_log=log)
+    assert outcome == "feedback" and r1_fb.status == "feedback_received"
+    say("FEEDBACK", f"Received {r1_fb.feedbacks[0].id} -> auto-created {r1_fb.feedbacks[0].ufb_id}")
+    assert agy_hooks.handle_stop(stop_payload)["decision"] == "continue"
+
+    # Track A: zero-bother process upgrade (rule + AGENTS.md + KB pitfall)
+    RulesRegistry(sd / "rules.yml").add_rule(
+        "R-entry",
+        "One-Click Entry Link",
+        "Always include direct clickable entry URL in Feishu beta notice.",
+        severity="must",
+        event_log=log,
+    )
+    RulesRegistry(sd / "rules.yml").sync_to_agents_md(tmp / "AGENTS.md")
+    beta.record_reflection(
+        tmp,
+        r1_fb.id,
+        human_cost="extra_action",
+        why_missed="Pre-beta notice lacked direct launcher link verification",
+        upgrade_kind="rule_or_checklist",
+        upgrade_ref="rule:R-entry",
+        methodology_note="Require one-click entry URL check before every beta send",
+        event_log=log,
+    )
+    say("EVOLVE", "Track A reflection recorded (rule:R-entry + kb.yml pitfall distilled)")
+
+    # Track B: add non-backdoor regression test for UFB-02, re-run gate & council, re-send R2
+    (tests_dir / "test_entry_ufb02.py").write_text(
+        "def test_entry_route(): assert 'http' in 'http://127.0.0.1:8780'\n", encoding="utf-8"
+    )
+    ufb.link_test("UFB-02", "tests/test_entry_ufb02.py")
+    _, receipt2 = pipe.run_and_record(tmp, event_log=log)
+    ufb.mark_verified("UFB-02", tmp, receipt2.tree_fingerprint, event_log=log)
+    fp2 = compute_tree_fingerprint(tmp)
+    reg.record_verdicts(
+        [RoleVerdict(role_id=r.id, verdict="PASS", summary="verified v2") for r in reg.load_roles()],
+        fp2,
+        event_log=log,
+    )
+
+    r2_beta, _ = beta.send_beta(
+        tmp,
+        iteration="iter-1",
+        version="v0.1.0-beta.2",
+        summary="附直达入口与回归测试",
+        preview_url="http://127.0.0.1:8780",
+        transport=transport,
+        event_log=log,
+    )
+    transport.queue_reply("通过")
+    r2_done, outcome2 = beta.poll_feishu(tmp, transport, event_log=log)
+    assert outcome2 == "approved" and r2_done.status == "approved"
+    assert beta.can_advance_next_phase()[0] is True
+    assert agy_hooks.handle_stop({**stop_payload, "continuationActive": True})["decision"] == "allow"
+    say("BETA-PASS", f"{r2_done.id} approved on Feishu; next phase unlocked!")
+
     ok_chain, pos = log.verify()
     say("VERIFY", f"EventLog.verify(): {len(log)} events, hash chain intact (ok={ok_chain}, bad={pos})")
     assert ok_chain
-    print("\nDemo complete: info-flow embedded, red rolled back, UFB verified, fresh council passed Stop gate.")
+    print("\nDemo complete: info-flow embedded, red rolled back, UFB verified, beta loop approved.")
     return 0
 
 

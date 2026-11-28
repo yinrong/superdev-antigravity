@@ -53,7 +53,33 @@ Workspace edits (src/, tests/, etc.)
 
 ---
 
-## 3. Explore Mode vs Strict Mode
+## 3. Feishu Beta Delivery & Zero-Bother Self-Evolution Loop
+
+```
+Gate PASS + Council PASS
+  │
+  ▼
+[superdev-agy beta send] (<=5 lines, <=150 chars) ──► status=awaiting_feedback
+  │                                                      (Stop=allow; next phase LOCKED)
+  ▼
+[poll / receive]
+  ├──► unambiguous approval ("通过", "lgtm") ──► status=approved (next phase UNLOCKED)
+  └──► human feedback / friction ──► status=feedback_received (auto Intake + UFB-XX)
+         │
+         ├──► Track A (Zero-Bother Reflection):
+         │      diagnose human_cost + why_missed -> upgrade lightest layer
+         │      (test_or_gate > rule_or_checklist > workflow_or_node > new_role)
+         │      + verify upgrade_ref exists -> distill into kb.yml -> status=evolving
+         │
+         └──► Track B (Defect Fix & Regression):
+                fix code + link non-backdoor UFB test + re-run gate & council
+                  │
+                  └──► Re-send Beta Round N+1 via Feishu
+```
+
+---
+
+## 4. Explore Mode vs Strict Mode
 
 | Dimension | `explore` mode (0->1 prototyping) | `strict` mode (hardening & shipping) |
 |---|---|---|

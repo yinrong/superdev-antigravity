@@ -107,6 +107,7 @@ def init_project(
         ("ufb.yml", {"items": []}),
         ("rules.yml", {"rules": []}),
         ("kb.yml", {"worked": [], "pitfall": []}),
+        ("beta.yml", {"rounds": []}),
     ):
         p = sd_dir / fname
         if not p.exists():

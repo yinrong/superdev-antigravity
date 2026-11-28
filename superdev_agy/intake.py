@@ -105,7 +105,13 @@ class IntakeLedger:
         items_raw = raw.get("items") or []
         if not isinstance(items_raw, list):
             raise IntakeError("intake.yml 'items' must be a list")
-        return [IntakeItem.from_dict(r, i) for i, r in enumerate(items_raw, 1)]
+        items = [IntakeItem.from_dict(r, i) for i, r in enumerate(items_raw, 1)]
+        seen: set[str] = set()
+        for it in items:
+            if it.id in seen:
+                raise IntakeError(f"Duplicate intake id: {it.id}")
+            seen.add(it.id)
+        return items
 
     def save(self, items: list[IntakeItem]) -> None:
         data = {"items": [it.to_dict() for it in items]}

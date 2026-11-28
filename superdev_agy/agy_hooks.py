@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from superdev_agy import events as ev
+from superdev_agy.beta import BetaLedger
 from superdev_agy.check import check_project
 from superdev_agy.council import CouncilRegistry
 from superdev_agy.evidence import verify_evidence
@@ -150,6 +151,13 @@ def handle_session_start(payload: dict[str, Any]) -> dict[str, Any]:
     pitfalls = kb.entries("pitfall")
     if pitfalls:
         lines.append("- Known pitfalls: " + "; ".join(f"{p['pattern']}" for p in pitfalls[:3]))
+    beta_latest = BetaLedger(sd_dir).latest_round()
+    if beta_latest is not None:
+        can_adv, _ = BetaLedger(sd_dir).can_advance_next_phase()
+        lines.append(
+            f"- Feishu Beta: {beta_latest.id} ({beta_latest.version}) status=`{beta_latest.status}` "
+            f"| next_phase={'UNLOCKED' if can_adv else 'LOCKED'}"
+        )
     return {"injectSteps": [{"systemMessage": {"systemMessage": "\n".join(lines)}}]}
 
 
@@ -278,6 +286,11 @@ def handle_stop(payload: dict[str, Any]) -> dict[str, Any]:
 
     plan = load_plan(sd_dir / "plan.yml")
     log = ev.EventLog(sd_dir / "events.jsonl")
+    beta_latest = BetaLedger(sd_dir).latest_round()
+
+    # Clean idle pause while waiting for the human beta reply on Feishu (never poll/sleep inside Stop)
+    if beta_latest is not None and beta_latest.status == "awaiting_feedback":
+        return {"decision": "allow"}
 
     blockers: list[str] = []
     ok_chain, bad_pos = log.verify()
@@ -285,6 +298,18 @@ def handle_stop(payload: dict[str, Any]) -> dict[str, Any]:
         blockers.append(f"Event log hash chain broken at event {bad_pos}")
 
     if plan.mode == "strict":
+        if beta_latest is not None and beta_latest.status == "feedback_received":
+            pending_fb = ", ".join(beta_latest.unreflected_feedback_ids()) or "pending"
+            blockers.append(
+                f"Beta round {beta_latest.id} has unreflected human feedback ({pending_fb}): "
+                "run Track A reflection (`superdev-agy beta reflect`) + Track B fix, then re-send beta"
+            )
+        elif beta_latest is not None and beta_latest.status == "evolving":
+            blockers.append(
+                f"Beta round {beta_latest.id} is still evolving: finish fixes, re-run gate + council, "
+                "and re-send updated beta via Feishu (`superdev-agy beta send`)"
+            )
+
         problems = check_project(repo_root)
         for p in problems:
             blockers.append(f"Contract check: {p}")

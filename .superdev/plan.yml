@@ -1,6 +1,6 @@
 project: superdev-antigravity
 kind: antigravity-control-tower
-version: 0.1.0
+version: 0.2.0
 mode: strict
 owned_prefixes:
 - superdev_agy/
@@ -107,3 +107,21 @@ tasks:
   - tests/test_plugin_contract.py
   depends_on:
   - T03-gates-and-board
+- id: T05-beta-feishu-self-evolution
+  title: Feishu beta delivery loop and zero-bother process self-evolution
+  status: done
+  size: medium
+  files:
+  - superdev_agy/feishu.py
+  - superdev_agy/beta.py
+  - superdev_agy/agy_hooks.py
+  - superdev_agy/cli.py
+  - superdev_agy/web.py
+  - superdev_agy/projection.py
+  - superdev_agy/check.py
+  - plugin/skills/superdev-beta/SKILL.md
+  - workflows/superdev_beta_reflection_workflow.py
+  - tests/test_feishu.py
+  - tests/test_beta.py
+  depends_on:
+  - T04-antigravity-native

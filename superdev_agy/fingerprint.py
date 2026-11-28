@@ -40,6 +40,7 @@ IGNORED_SUPERDEV_PREFIXES = (
     ".superdev/plan.yml",
     ".superdev/intake.yml",
     ".superdev/ufb.yml",
+    ".superdev/beta.yml",
     ".superdev/kb.yml",
 )
 

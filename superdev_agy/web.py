@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from superdev_agy.beta import BetaError, BetaLedger
 from superdev_agy.council import CouncilRegistry
 from superdev_agy.events import EXPERT_DECIDED, EventLog
 from superdev_agy.intake import IntakeLedger
@@ -138,12 +139,24 @@ class DecisionWeb:
             "latest_run": reg.load_latest_run(),
         }
 
+    def _beta_payload(self) -> dict[str, Any]:
+        ledger = BetaLedger(self.superdev_dir)
+        can_adv, adv_reason = ledger.can_advance_next_phase()
+        latest = ledger.latest_round()
+        return {
+            "can_advance_next_phase": can_adv,
+            "gate_reason": adv_reason,
+            "latest": latest.to_dict() if latest else None,
+            "rounds": [r.to_dict() for r in ledger.load()],
+        }
+
     def _render_home(self) -> str:
         pending = self._waiting_decisions()
         tasks = self._tasks()
         intake = self._intake_payload()
         ufbs = self._ufb_payload()
         council = self._council_payload()
+        beta = self._beta_payload()
 
         total = len(tasks)
         done = sum(1 for t in tasks if t["status"] in DONE_STATUSES)
@@ -182,6 +195,14 @@ class DecisionWeb:
             for r in council["roles"]
         ) or "<p>No council roles registered.</p>"
 
+        beta_cls = "pass" if beta["can_advance_next_phase"] else "warn"
+        beta_rows = "".join(
+            f'<div class="card"><b>{html.escape(br["id"])}</b> '
+            f'<span class="badge">{html.escape(br["status"])}</span> '
+            f'{html.escape(br["version"])} · fb={len(br["feedbacks"])} · refl={len(br["reflections"])}</div>'
+            for br in beta["rounds"]
+        ) or "<p>No Feishu beta rounds yet.</p>"
+
         token_input = (
             f'<input type="hidden" id="auth-token" value="{html.escape(self.auth_token)}">'
             if self.auth_token
@@ -212,6 +233,9 @@ class DecisionWeb:
     <h2>Permanent Review Council <span class="badge {council_cls}">{"PASS" if council["ok"] else "ACTION NEEDED"}</span></h2>
     <p>{html.escape(council["reason"])}</p>
     {roles_html}
+    <h2>Feishu Beta &amp; Zero-Bother Evolution <span class="badge {beta_cls}">{"READY" if beta["can_advance_next_phase"] else "GATED"}</span></h2>
+    <p>{html.escape(beta["gate_reason"])}</p>
+    {beta_rows}
   </div>
 </div>
 <h2>Pending decisions</h2>
@@ -259,6 +283,8 @@ class DecisionWeb:
                     self._send_json(200, web._intake_payload())
                 elif path == "/api/council":
                     self._send_json(200, web._council_payload())
+                elif path == "/api/beta":
+                    self._send_json(200, web._beta_payload())
                 elif path == "/api/state":
                     self._send_json(200, {
                         "tasks": web._tasks_payload(),
@@ -266,6 +292,7 @@ class DecisionWeb:
                         "intake": web._intake_payload(),
                         "ufb": web._ufb_payload(),
                         "council": web._council_payload(),
+                        "beta": web._beta_payload(),
                     })
                 else:
                     self._send_json(404, {"error": f"unknown path: {path}"})
@@ -274,7 +301,7 @@ class DecisionWeb:
                 if not self._authorized():
                     return
                 path = self.path.split("?", 1)[0]
-                if path not in ("/decide", "/api/decide", "/api/intake"):
+                if path not in ("/decide", "/api/decide", "/api/intake", "/api/beta/feedback"):
                     self._send_json(404, {"error": f"unknown path: {path}"})
                     return
                 try:
@@ -301,6 +328,26 @@ class DecisionWeb:
                         text, source=source, event_log=web.event_log
                     )
                     self._send_json(200, {"ok": True, "item": item.to_dict()})
+                    return
+
+                if path == "/api/beta/feedback":
+                    text = str(body.get("text") or "").strip()
+                    round_id = body.get("round_id")
+                    if not text:
+                        self._send_json(400, {"ok": False, "error": "missing text"})
+                        return
+                    try:
+                        updated, outcome = BetaLedger(web.superdev_dir).receive_reply(
+                            web.repo_root,
+                            text,
+                            sender_id=str(body.get("sender_id") or "web"),
+                            round_id=str(round_id) if round_id else None,
+                            event_log=web.event_log,
+                        )
+                    except BetaError as exc:
+                        self._send_json(400, {"ok": False, "error": str(exc)})
+                        return
+                    self._send_json(200, {"ok": True, "outcome": outcome, "round": updated.to_dict()})
                     return
 
                 decision_id = body.get("decision_id")

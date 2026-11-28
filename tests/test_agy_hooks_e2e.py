@@ -3,11 +3,13 @@ import os
 import subprocess
 import sys
 
+from superdev_agy.beta import BetaLedger
 from superdev_agy.council import CouncilRegistry, RoleVerdict
 from superdev_agy.fingerprint import compute_tree_fingerprint
 from superdev_agy.gate import GatePipeline
 from superdev_agy.installer import init_project
 from superdev_agy.intake import IntakeLedger
+from superdev_agy.rules import RulesRegistry
 from superdev_agy.ufb import UfbLedger
 
 
@@ -108,3 +110,36 @@ def test_hooks_e2e_lifecycle_boundaries_and_antiloop(tmp_path):
 
     stop_pass = _run_hook("Stop", {"cwd": str(repo), "conversationId": "c3", "terminationReason": "NO_TOOL_CALL"})
     assert stop_pass["decision"] == "allow"
+
+    # 7. Beta awaiting_feedback -> Stop allows clean idle pause; feedback_received/evolving -> Stop blocks!
+    beta = BetaLedger(sd)
+    rnd, _ = beta.send_beta(repo, iteration="iter-1", version="v0.1", summary="Ready", dry_run=True)
+    assert rnd.status == "awaiting_feedback"
+    assert _run_hook("Stop", {"cwd": str(repo), "conversationId": "c4", "terminationReason": "NO_TOOL_CALL"})["decision"] == "allow"
+
+    beta.receive_reply(repo, "按钮太小")
+    stop_fb = _run_hook("Stop", {"cwd": str(repo), "conversationId": "c5", "terminationReason": "NO_TOOL_CALL"})
+    assert stop_fb["decision"] == "continue"
+    assert "Track A reflection" in stop_fb["reason"]
+
+    RulesRegistry(sd / "rules.yml").add_rule("R-btn", "Tap Target", "Buttons >= 44px")
+    beta.record_reflection(
+        repo,
+        rnd.id,
+        human_cost="extra_action",
+        why_missed="Missed mobile touch size check",
+        upgrade_kind="rule_or_checklist",
+        upgrade_ref="rule:R-btn",
+    )
+    stop_evo = _run_hook("Stop", {"cwd": str(repo), "conversationId": "c6", "terminationReason": "NO_TOOL_CALL"})
+    assert stop_evo["decision"] == "continue"
+    assert "still evolving" in stop_evo["reason"]
+
+    beta.receive_reply(repo, "通过")
+    UfbLedger(sd / "ufb.yml").link_test("UFB-02", "tests/test_smoke.py")
+    GatePipeline.from_config(repo).run_and_record(repo)
+    CouncilRegistry(sd).record_verdicts(
+        [RoleVerdict(role_id=r.id, verdict="PASS", summary="ok") for r in reg.load_roles()],
+        compute_tree_fingerprint(repo),
+    )
+    assert _run_hook("Stop", {"cwd": str(repo), "conversationId": "c7", "terminationReason": "NO_TOOL_CALL"})["decision"] == "allow"

@@ -8,11 +8,13 @@ import sys
 from pathlib import Path
 
 from superdev_agy import __version__
+from superdev_agy.beta import BetaError, BetaLedger, VALID_HUMAN_COSTS, VALID_UPGRADE_KINDS
 from superdev_agy.check import check_project
 from superdev_agy.clarify import Clarifier
 from superdev_agy.council import CouncilRegistry, CouncilRole, RoleVerdict
 from superdev_agy.events import EventLog
 from superdev_agy.evidence import verify_evidence
+from superdev_agy.feishu import FeishuError, OpenApiFeishuTransport, load_feishu_config
 from superdev_agy.fingerprint import compute_tree_fingerprint
 from superdev_agy.gate import GatePipeline
 from superdev_agy.importspec import MAX_TASKS, SpecImportError, import_spec
@@ -382,6 +384,142 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if not issues else 1
 
 
+def cmd_beta(args: argparse.Namespace) -> int:
+    repo_root, sd = _project_paths(args.project)
+    ledger = BetaLedger(sd)
+    log = EventLog(sd / "events.jsonl")
+
+    if args.beta_cmd == "status":
+        rounds = ledger.load()
+        latest = rounds[-1] if rounds else None
+        can_adv, adv_reason = ledger.can_advance_next_phase()
+        if getattr(args, "json_out", False):
+            print(json.dumps({
+                "can_advance_next_phase": can_adv,
+                "gate_reason": adv_reason,
+                "latest": latest.to_dict() if latest else None,
+                "rounds": [r.to_dict() for r in rounds],
+            }, ensure_ascii=False))
+            return 0
+        if latest is None:
+            print("No beta rounds yet (can_advance_next_phase=True)")
+            return 0
+        print(
+            f"{latest.id}  iter={latest.iteration}  ver={latest.version}  "
+            f"status={latest.status}  fb={len(latest.feedbacks)}  refl={len(latest.reflections)}  "
+            f"can_advance={can_adv}"
+        )
+        return 0
+
+    if args.beta_cmd == "diag":
+        try:
+            cfg = load_feishu_config(args.feishu_config)
+            info = OpenApiFeishuTransport(cfg).diagnose()
+        except FeishuError as e:
+            print(f"Feishu diag failed: {e}", file=sys.stderr)
+            return 1
+        print(json.dumps(info, ensure_ascii=False))
+        return 0
+
+    if args.beta_cmd == "send":
+        transport = None
+        if not args.dry_run:
+            try:
+                cfg = load_feishu_config(args.feishu_config)
+                transport = OpenApiFeishuTransport(cfg)
+            except FeishuError as e:
+                print(f"Feishu config failed: {e}", file=sys.stderr)
+                return 1
+        try:
+            rnd, msg = ledger.send_beta(
+                repo_root,
+                iteration=args.iteration,
+                version=args.version,
+                summary=args.summary,
+                preview_url=args.preview_url,
+                transport=transport,
+                dry_run=args.dry_run,
+                to=args.to,
+                id_type=args.id_type,
+                event_log=log,
+            )
+        except (BetaError, FeishuError) as e:
+            print(f"Beta send failed: {e}", file=sys.stderr)
+            return 1
+        print(f"Sent {rnd.id} ({rnd.version}) status={rnd.status}\n{msg}")
+        return 0
+
+    if args.beta_cmd == "poll":
+        try:
+            cfg = load_feishu_config(args.feishu_config)
+            transport = OpenApiFeishuTransport(cfg)
+            rnd, outcome = ledger.poll_feishu(repo_root, transport, round_id=args.round_id, event_log=log)
+        except (BetaError, FeishuError) as e:
+            print(f"Beta poll failed: {e}", file=sys.stderr)
+            return 1
+        print(f"round={rnd.id} status={rnd.status} outcome={outcome or 'no_new_reply'}")
+        return 0
+
+    if args.beta_cmd == "receive":
+        try:
+            rnd, outcome = ledger.receive_reply(
+                repo_root,
+                args.text,
+                sender_id=args.sender,
+                round_id=args.round_id,
+                auto_ufb=not args.no_auto_ufb,
+                event_log=log,
+            )
+        except BetaError as e:
+            print(f"Beta receive failed: {e}", file=sys.stderr)
+            return 1
+        print(f"round={rnd.id} status={rnd.status} outcome={outcome}")
+        return 0
+
+    if args.beta_cmd == "reflect":
+        try:
+            refl = ledger.record_reflection(
+                repo_root,
+                round_id=args.round_id,
+                feedback_id=args.feedback_id,
+                human_cost=args.human_cost,
+                why_missed=args.why_missed,
+                upgrade_kind=args.upgrade_kind,
+                upgrade_ref=args.upgrade_ref,
+                justification=args.justification,
+                methodology_note=args.methodology_note,
+                event_log=log,
+            )
+        except BetaError as e:
+            print(f"Beta reflect failed: {e}", file=sys.stderr)
+            return 1
+        print(
+            f"Recorded reflection for {refl.feedback_id}: kind={refl.upgrade_kind} ref={refl.upgrade_ref or refl.justification}"
+        )
+        return 0
+
+    if args.beta_cmd == "approve":
+        try:
+            rnd, _ = ledger.receive_reply(
+                repo_root,
+                args.text,
+                round_id=args.round_id,
+                event_log=log,
+            )
+        except BetaError as e:
+            print(f"Beta approve failed: {e}", file=sys.stderr)
+            return 1
+        print(f"round={rnd.id} status={rnd.status}")
+        return 0
+
+    if args.beta_cmd == "can-advance":
+        ok, reason = ledger.can_advance_next_phase()
+        print(f"can_advance={ok} ({reason})")
+        return 0 if ok else 1
+
+    return 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="superdev-agy", description="Antigravity-native superdev CLI")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -515,6 +653,45 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("doctor", help="Audit repository health and plugin state")
     sp.add_argument("project", nargs="?", default=".")
     sp.set_defaults(func=cmd_doctor)
+
+    sp = sub.add_parser("beta", help="Manage Feishu beta delivery & zero-bother self-evolution loop")
+    sp.add_argument("--project", default=".")
+    bsub = sp.add_subparsers(dest="beta_cmd", required=True)
+    bs = bsub.add_parser("status")
+    bs.add_argument("--json", dest="json_out", action="store_true")
+    bd = bsub.add_parser("diag")
+    bd.add_argument("--feishu-config", default=None)
+    bsend = bsub.add_parser("send")
+    bsend.add_argument("--iteration", required=True)
+    bsend.add_argument("--version", required=True)
+    bsend.add_argument("--summary", required=True)
+    bsend.add_argument("--preview-url", default="")
+    bsend.add_argument("--dry-run", action="store_true")
+    bsend.add_argument("--to", default=None)
+    bsend.add_argument("--id-type", default=None)
+    bsend.add_argument("--feishu-config", default=None)
+    bp = bsub.add_parser("poll")
+    bp.add_argument("--round-id", default=None)
+    bp.add_argument("--feishu-config", default=None)
+    brec = bsub.add_parser("receive")
+    brec.add_argument("text")
+    brec.add_argument("--round-id", default=None)
+    brec.add_argument("--sender", default="user")
+    brec.add_argument("--no-auto-ufb", action="store_true")
+    bref = bsub.add_parser("reflect")
+    bref.add_argument("--round-id", default=None)
+    bref.add_argument("--feedback-id", default="")
+    bref.add_argument("--human-cost", choices=VALID_HUMAN_COSTS, required=True)
+    bref.add_argument("--why-missed", required=True)
+    bref.add_argument("--upgrade-kind", choices=VALID_UPGRADE_KINDS, required=True)
+    bref.add_argument("--upgrade-ref", default="")
+    bref.add_argument("--justification", default="")
+    bref.add_argument("--methodology-note", default="")
+    bapp = bsub.add_parser("approve")
+    bapp.add_argument("--round-id", default=None)
+    bapp.add_argument("--text", default="通过")
+    bsub.add_parser("can-advance")
+    sp.set_defaults(func=cmd_beta)
 
     return p
 

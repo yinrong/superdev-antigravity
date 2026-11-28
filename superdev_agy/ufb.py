@@ -101,7 +101,13 @@ class UfbLedger:
         items_raw = raw.get("items") or []
         if not isinstance(items_raw, list):
             raise UfbError("ufb.yml 'items' must be a list")
-        return [UfbItem.from_dict(r, i) for i, r in enumerate(items_raw, 1)]
+        items = [UfbItem.from_dict(r, i) for i, r in enumerate(items_raw, 1)]
+        seen: set[str] = set()
+        for it in items:
+            if it.id in seen:
+                raise UfbError(f"Duplicate UFB id: {it.id}")
+            seen.add(it.id)
+        return items
 
     def save(self, items: list[UfbItem]) -> None:
         data = {"items": [it.to_dict() for it in items]}

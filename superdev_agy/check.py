@@ -105,6 +105,26 @@ def check_project(project_dir: str | Path) -> list[str]:
     except IntakeError as e:
         problems.append(f"Intake ledger invalid: {e}")
 
+    # Rule 12: Beta ledger schema & reflection upgrade_ref integrity
+    try:
+        from superdev_agy.beta import BetaError, BetaLedger, verify_upgrade_ref
+
+        beta_rounds = BetaLedger(sd_dir).load()
+        for br in beta_rounds:
+            if br.status == "evolving":
+                missing = br.unreflected_feedback_ids()
+                if missing:
+                    problems.append(
+                        f"Beta round {br.id} is evolving with unreflected feedback: {', '.join(missing)}"
+                    )
+                for ref in br.reflections:
+                    try:
+                        verify_upgrade_ref(repo_root, ref.upgrade_kind, ref.upgrade_ref, ref.justification)
+                    except BetaError as e:
+                        problems.append(f"Beta round {br.id} reflection {ref.feedback_id}: {e}")
+    except BetaError as e:
+        problems.append(f"Beta ledger invalid: {e}")
+
     return problems
 
 
