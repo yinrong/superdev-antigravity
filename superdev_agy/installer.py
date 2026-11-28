@@ -149,11 +149,6 @@ def install_plugin(
     hooks_file = dest / "hooks.json"
     if hooks_file.is_file() and pin_python:
         data = json.loads(hooks_file.read_text(encoding="utf-8"))
-        py_exe = f'"{sys.executable}"'
-        raw = json.dumps(data, ensure_ascii=False)
-        raw = raw.replace('"python -m superdev_agy.agy_hooks', f'"{py_exe} -m superdev_agy.agy_hooks')
-        # Avoid double-escaping quotes inside command string by formatting cleanly
-        hooks_obj = json.loads(raw)
 
         def _rewrite(obj: object) -> object:
             if isinstance(obj, dict):

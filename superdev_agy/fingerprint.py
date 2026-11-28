@@ -42,6 +42,8 @@ IGNORED_SUPERDEV_PREFIXES = (
     ".superdev/ufb.yml",
     ".superdev/beta.yml",
     ".superdev/kb.yml",
+    ".superdev/disabled",
+    ".superdev/enabled",
 )
 
 IGNORED_SUFFIXES = (".pyc", ".pyo", ".tmp")

@@ -23,6 +23,7 @@ from superdev_agy.intake import IntakeError, IntakeLedger
 from superdev_agy.ledger import LedgerError, load_plan, resolve_project_roots, set_mode
 from superdev_agy.projection import Projection
 from superdev_agy.rules import RulesRegistry
+from superdev_agy.switch import get_switch_status, set_global_switch, set_project_switch
 from superdev_agy.ufb import UfbError, UfbLedger
 from superdev_agy.web import DEFAULT_PORT, DecisionWeb
 
@@ -374,14 +375,49 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         issues.append(f"events.jsonl hash chain broken at {pos}")
     plugin_dir = repo_root / ".agents" / "plugins" / "superdev-antigravity"
     has_plugin = (plugin_dir / "plugin.json").is_file() and (plugin_dir / "hooks.json").is_file()
+    global_plugin_dir = Path.home() / ".gemini" / "config" / "plugins" / "superdev-antigravity"
+    has_global_plugin = (global_plugin_dir / "plugin.json").is_file() and (global_plugin_dir / "hooks.json").is_file()
+    sw = get_switch_status(repo_root)
     print(f"superdev-antigravity doctor (v{__version__})")
     print(f"- repo_root: {repo_root}")
     print(f"- local_plugin_installed: {has_plugin}")
+    print(f"- global_plugin_installed: {has_global_plugin}")
+    print(f"- switch_enabled: {sw['enabled']} ({sw['reason']})")
     print(f"- event_log_intact: {ok_log}")
     print(f"- contract_issues: {len(issues)}")
     for it in issues:
         print(f"  * {it}")
     return 0 if not issues else 1
+
+
+def cmd_switch(args: argparse.Namespace) -> int:
+    repo_root = Path(args.project).resolve()
+    action = args.switch_cmd
+    if action == "status":
+        st = get_switch_status(repo_root)
+        if getattr(args, "json_out", False):
+            print(json.dumps(st, ensure_ascii=False))
+        else:
+            print(f"enabled={st['enabled']} ({st['reason']})")
+            print(f"project_override={st['project_override']}")
+            print(f"global_default={st['global_default']}")
+            print(f"global_config={st['global_config_path']}")
+        return 0
+
+    if getattr(args, "global_scope", False):
+        if action == "auto":
+            print("Switch error: --global does not accept 'auto'; use 'on' or 'off'", file=sys.stderr)
+            return 1
+        cfg_path = set_global_switch(action == "on")
+        print(f"Global switch set to {action} ({cfg_path})")
+        return 0
+
+    sentinel = set_project_switch(repo_root, action)
+    if sentinel is None:
+        print(f"Project switch set to auto ({repo_root})")
+    else:
+        print(f"Project switch set to {action} ({sentinel})")
+    return 0
 
 
 def cmd_beta(args: argparse.Namespace) -> int:
@@ -653,6 +689,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("doctor", help="Audit repository health and plugin state")
     sp.add_argument("project", nargs="?", default=".")
     sp.set_defaults(func=cmd_doctor)
+
+    sp = sub.add_parser("switch", help="Control global/project superdev-antigravity trigger switch")
+    sw_sub = sp.add_subparsers(dest="switch_cmd", required=True)
+    for act in ("on", "off", "auto"):
+        act_p = sw_sub.add_parser(act)
+        act_p.add_argument("--project", default=".")
+        act_p.add_argument("--global", dest="global_scope", action="store_true")
+    sw_st = sw_sub.add_parser("status")
+    sw_st.add_argument("--project", default=".")
+    sw_st.add_argument("--json", dest="json_out", action="store_true")
+    sp.set_defaults(func=cmd_switch)
 
     sp = sub.add_parser("beta", help="Manage Feishu beta delivery & zero-bother self-evolution loop")
     sp.add_argument("--project", default=".")

@@ -1,6 +1,12 @@
 # Superdev for Antigravity Contract
 
-When `.superdev/plan.yml` exists in the workspace, follow this deterministic workflow across every turn and subagent session:
+## 0. Activation & Trigger Switch (Auto / Explicit Opt-In / Explicit Opt-Out)
+
+- **Automatic default**: Software, product, and game development projects follow `superdev-antigravity` automatically (`explore` for 0->1 prototyping, `strict` for hardening and delivery). When the global plugin is already installed, initialize new repositories with `superdev-agy init . --mode explore --no-plugin`. Pure Q&A or non-code inquiries do not trigger project scaffolding.
+- **Explicit opt-out**: If the user says `"不用 superdev"`, `"关闭 superdev"`, `"skip superdev"`, or `"no superdev"` in chat, or when `.superdev/disabled` exists, `SUPERDEV_DISABLED=1` / `SUPERDEV_ENABLED=0` is set, or global `default_enabled` is `false` (without `.superdev/enabled`), disable workflow and hook enforcement immediately.
+- **Explicit opt-in**: If the user says `"用 superdev"` or `"use superdev"`, or when `.superdev/enabled` exists or `SUPERDEV_ENABLED=1` is set, enforce the workflow even when global default is off. Manage persistent switches with `superdev-agy switch on|off|auto|status`.
+
+When `.superdev/plan.yml` exists in the workspace (and the switch is enabled), follow this deterministic workflow across every turn and subagent session:
 
 1. **Capture & Embed Every User Requirement (`superdev-intake`)**
    - Record every new feature request, constraint, review role request, or bug report in `.superdev/intake.yml` via `superdev-agy intake add`.

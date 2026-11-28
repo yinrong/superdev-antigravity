@@ -36,10 +36,21 @@ python -m pytest -v
 superdev-agy init /path/to/your/repo --mode explore
 ```
 
-全局安装 Antigravity 插件：
+全局安装 Antigravity 插件并开启全局默认触发：
 
 ```bash
 superdev-agy install-plugin --global
+superdev-agy switch on --global
+```
+
+按全局、单项目或单条命令灵活开关（优先级：`环境变量 > 单项目哨兵 > 全局配置`）：
+
+```bash
+superdev-agy switch off --project .    # 仅本项目关闭
+superdev-agy switch on --project .     # 全局关闭时为本项目强制开启
+superdev-agy switch auto --project .   # 恢复跟随全局默认
+superdev-agy switch off --global       # 全局关闭
+superdev-agy switch status             # 查看当前生效状态
 ```
 
 ## 开源协议

@@ -10,11 +10,17 @@ from superdev_agy.gate import GatePipeline
 from superdev_agy.installer import init_project
 from superdev_agy.intake import IntakeLedger
 from superdev_agy.rules import RulesRegistry
+from superdev_agy.switch import GLOBAL_CONFIG_ENV, set_global_switch, set_project_switch
 from superdev_agy.ufb import UfbLedger
 
 
-def _run_hook(event: str, payload: dict, env_extra: dict | None = None) -> dict:
-    env = {**os.environ, **(env_extra or {})}
+def _run_hook(event: str, payload: dict, env_extra: dict | None = None, *, default_global_cfg: str = "") -> dict:
+    env = {k: v for k, v in os.environ.items() if k not in ("SUPERDEV_DISABLED", "SUPERDEV_ENABLED")}
+    if default_global_cfg:
+        env[GLOBAL_CONFIG_ENV] = default_global_cfg
+    else:
+        env.setdefault(GLOBAL_CONFIG_ENV, "__nonexistent_global_switch__.json")
+    env.update(env_extra or {})
     proc = subprocess.run(
         [sys.executable, "-m", "superdev_agy.agy_hooks", event],
         input=json.dumps(payload),
@@ -143,3 +149,90 @@ def test_hooks_e2e_lifecycle_boundaries_and_antiloop(tmp_path):
         compute_tree_fingerprint(repo),
     )
     assert _run_hook("Stop", {"cwd": str(repo), "conversationId": "c7", "terminationReason": "NO_TOOL_CALL"})["decision"] == "allow"
+
+
+def test_hooks_e2e_switch_bypass_and_opt_in(tmp_path):
+    cfg_path = tmp_path / "global_switch.json"
+    cfg = str(cfg_path)
+    repo = tmp_path / "switch_proj"
+    sd = init_project(repo, mode="strict", with_plugin=False)
+    (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+
+    # Seed blockers: unclassified intake, open UFB, and no gate/council pass
+    IntakeLedger(sd / "intake.yml").capture("Pending blocker")
+    UfbLedger(sd / "ufb.yml").add("Pending bug")
+
+    # Sanity check: normally hooks enforce
+    assert "injectSteps" in _run_hook("SessionStart", {"cwd": str(repo)}, default_global_cfg=cfg)
+    assert _run_hook(
+        "PreToolUse",
+        {"cwd": str(repo), "toolCall": {"name": "write_file", "args": {"Path": str(repo / "app.py")}}},
+        env_extra={"SUPERDEV_ROLE": "manager"},
+        default_global_cfg=cfg,
+    )["decision"] == "deny"
+    assert _run_hook(
+        "Stop",
+        {"cwd": str(repo), "conversationId": "sw1", "terminationReason": "NO_TOOL_CALL"},
+        default_global_cfg=cfg,
+    )["decision"] == "continue"
+
+    # 1. Env SUPERDEV_DISABLED=1 cleanly passes through every hook
+    assert _run_hook("SessionStart", {"cwd": str(repo)}, env_extra={"SUPERDEV_DISABLED": "1"}, default_global_cfg=cfg) == {}
+    assert _run_hook(
+        "PreToolUse",
+        {"cwd": str(repo), "toolCall": {"name": "write_file", "args": {"Path": str(repo / "app.py")}}},
+        env_extra={"SUPERDEV_ROLE": "manager", "SUPERDEV_DISABLED": "1"},
+        default_global_cfg=cfg,
+    )["decision"] == "allow"
+    assert _run_hook(
+        "Stop",
+        {"cwd": str(repo), "conversationId": "sw2", "terminationReason": "NO_TOOL_CALL"},
+        env_extra={"SUPERDEV_DISABLED": "1"},
+        default_global_cfg=cfg,
+    )["decision"] == "allow"
+
+    # 2. Per-project .superdev/disabled cleanly passes through every hook
+    set_project_switch(repo, "off")
+    assert _run_hook("SessionStart", {"cwd": str(repo)}, default_global_cfg=cfg) == {}
+    assert _run_hook(
+        "PreToolUse",
+        {"cwd": str(repo), "toolCall": {"name": "write_file", "args": {"Path": str(repo / "app.py")}}},
+        env_extra={"SUPERDEV_ROLE": "manager"},
+        default_global_cfg=cfg,
+    )["decision"] == "allow"
+    assert _run_hook(
+        "Stop",
+        {"cwd": str(repo), "conversationId": "sw3", "terminationReason": "NO_TOOL_CALL"},
+        default_global_cfg=cfg,
+    )["decision"] == "allow"
+
+    # 3. Global default_enabled=false passes through when project override is auto
+    set_project_switch(repo, "auto")
+    set_global_switch(False, path=cfg_path)
+    assert _run_hook("SessionStart", {"cwd": str(repo)}, default_global_cfg=cfg) == {}
+    assert _run_hook(
+        "PreToolUse",
+        {"cwd": str(repo), "toolCall": {"name": "write_file", "args": {"Path": str(repo / "app.py")}}},
+        env_extra={"SUPERDEV_ROLE": "manager"},
+        default_global_cfg=cfg,
+    )["decision"] == "allow"
+    assert _run_hook(
+        "Stop",
+        {"cwd": str(repo), "conversationId": "sw4", "terminationReason": "NO_TOOL_CALL"},
+        default_global_cfg=cfg,
+    )["decision"] == "allow"
+
+    # 4. Per-project .superdev/enabled re-activates hooks even while global default is false
+    set_project_switch(repo, "on")
+    assert "injectSteps" in _run_hook("SessionStart", {"cwd": str(repo)}, default_global_cfg=cfg)
+    assert _run_hook(
+        "PreToolUse",
+        {"cwd": str(repo), "toolCall": {"name": "write_file", "args": {"Path": str(repo / "app.py")}}},
+        env_extra={"SUPERDEV_ROLE": "manager"},
+        default_global_cfg=cfg,
+    )["decision"] == "deny"
+    assert _run_hook(
+        "Stop",
+        {"cwd": str(repo), "conversationId": "sw5", "terminationReason": "NO_TOOL_CALL"},
+        default_global_cfg=cfg,
+    )["decision"] == "continue"

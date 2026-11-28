@@ -1,6 +1,6 @@
 project: superdev-antigravity
 kind: antigravity-control-tower
-version: 0.2.0
+version: 0.2.1
 mode: strict
 owned_prefixes:
 - superdev_agy/
@@ -125,3 +125,18 @@ tasks:
   - tests/test_beta.py
   depends_on:
   - T04-antigravity-native
+- id: T06-global-trigger-switch
+  title: Global, per-project, and environment trigger switch for Antigravity hooks
+  status: done
+  size: small
+  files:
+  - superdev_agy/switch.py
+  - superdev_agy/agy_hooks.py
+  - superdev_agy/fingerprint.py
+  - superdev_agy/installer.py
+  - superdev_agy/cli.py
+  - plugin/rules/AGENTS.md
+  - tests/test_switch.py
+  - tests/test_agy_hooks_e2e.py
+  depends_on:
+  - T05-beta-feishu-self-evolution

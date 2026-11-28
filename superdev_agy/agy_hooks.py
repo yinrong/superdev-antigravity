@@ -29,6 +29,7 @@ from superdev_agy.ledger import atomic_write, find_superdev_dir, load_plan
 from superdev_agy.research import KnowledgeBase
 from superdev_agy.reviewer import _is_test_path
 from superdev_agy.rules import RulesRegistry
+from superdev_agy.switch import is_superdev_enabled
 from superdev_agy.ufb import UfbLedger
 
 DEFAULT_MAX_STOP_RETRIES = 2
@@ -128,6 +129,9 @@ def handle_session_start(payload: dict[str, Any]) -> dict[str, Any]:
     if resolved is None:
         return {}
     repo_root, sd_dir = resolved
+    enabled, _ = is_superdev_enabled(repo_root)
+    if not enabled:
+        return {}
     plan = load_plan(sd_dir / "plan.yml")
     unclassified = IntakeLedger(sd_dir / "intake.yml").unclassified()
     roles = CouncilRegistry(sd_dir).load_roles()
@@ -137,7 +141,7 @@ def handle_session_start(payload: dict[str, Any]) -> dict[str, Any]:
     ready_tasks = [t.id for t in plan.tasks if t.status == "ready"]
 
     lines = [
-        f"[superdev-antigravity] Project `{plan.project}` | mode=`{plan.mode}`",
+        f"[superdev-antigravity] Project `{plan.project}` | mode=`{plan.mode}` | switch=on",
         f"- Unclassified intake: {len(unclassified)}"
         + (f" ({', '.join(i.id for i in unclassified[:5])})" if unclassified else ""),
         f"- Ready tasks: {len(ready_tasks)}"
@@ -166,6 +170,9 @@ def handle_pre_tool_use(payload: dict[str, Any]) -> dict[str, Any]:
     if resolved is None:
         return {"decision": "allow"}
     repo_root, sd_dir = resolved
+    enabled, _ = is_superdev_enabled(repo_root)
+    if not enabled:
+        return {"decision": "allow"}
     plan = load_plan(sd_dir / "plan.yml")
     log = ev.EventLog(sd_dir / "events.jsonl")
 
@@ -224,6 +231,9 @@ def handle_post_tool_use(payload: dict[str, Any]) -> dict[str, Any]:
     if resolved is None:
         return {}
     repo_root, sd_dir = resolved
+    enabled, _ = is_superdev_enabled(repo_root)
+    if not enabled:
+        return {}
     tc = payload.get("toolCall") or {}
     tool_name = str(tc.get("name") or "").lower()
     args = tc.get("args") or {}
@@ -246,7 +256,10 @@ def handle_pre_invocation(payload: dict[str, Any]) -> dict[str, Any]:
     resolved = _resolve_superdev_dir(payload)
     if resolved is None:
         return {}
-    _, sd_dir = resolved
+    repo_root, sd_dir = resolved
+    enabled, _ = is_superdev_enabled(repo_root)
+    if not enabled:
+        return {}
     diag_path = _runtime_path(sd_dir, "last_check.json")
     data = _load_json_dict(diag_path)
     problems = data.get("problems") or []
@@ -269,6 +282,9 @@ def handle_stop(payload: dict[str, Any]) -> dict[str, Any]:
     if resolved is None:
         return {"decision": "allow"}
     repo_root, sd_dir = resolved
+    enabled, _ = is_superdev_enabled(repo_root)
+    if not enabled:
+        return {"decision": "allow"}
 
     term_reason = str(payload.get("terminationReason") or "NO_TOOL_CALL")
     if term_reason != "NO_TOOL_CALL":

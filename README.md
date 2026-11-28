@@ -51,6 +51,17 @@ Or deploy globally for Antigravity (`~/.gemini/config/plugins/superdev-antigravi
 
 ```bash
 superdev-agy install-plugin --global
+superdev-agy switch on --global   # enable globally (default)
+```
+
+Toggle activation per project, globally, or per command (`env > project sentinel > global config`):
+
+```bash
+superdev-agy switch off --project /path/to/repo   # disable for one repo
+superdev-agy switch on --project /path/to/repo    # force-enable even if global is off
+superdev-agy switch auto --project /path/to/repo  # follow global default
+superdev-agy switch status --project /path/to/repo
+SUPERDEV_DISABLED=1 python ...                    # one-shot bypass via env
 ```
 
 ---
