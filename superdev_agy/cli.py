@@ -8,7 +8,13 @@ import sys
 from pathlib import Path
 
 from superdev_agy import __version__
-from superdev_agy.beta import BetaError, BetaLedger, VALID_HUMAN_COSTS, VALID_UPGRADE_KINDS
+from superdev_agy.beta import (
+    VALID_HUMAN_COSTS,
+    VALID_UPGRADE_KINDS,
+    BetaError,
+    BetaLedger,
+    render_delivery_brief_markdown,
+)
 from superdev_agy.check import check_project
 from superdev_agy.clarify import Clarifier
 from superdev_agy.council import CouncilRegistry, CouncilRole, RoleVerdict
@@ -21,6 +27,7 @@ from superdev_agy.importspec import MAX_TASKS, SpecImportError, import_spec
 from superdev_agy.installer import init_project, install_plugin
 from superdev_agy.intake import IntakeError, IntakeLedger
 from superdev_agy.ledger import LedgerError, load_plan, resolve_project_roots, set_mode
+from superdev_agy.principles import PrinciplesError, PrinciplesRegistry
 from superdev_agy.projection import Projection
 from superdev_agy.rules import RulesRegistry
 from superdev_agy.switch import get_switch_status, set_global_switch, set_project_switch
@@ -420,6 +427,44 @@ def cmd_switch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_principle(args: argparse.Namespace) -> int:
+    repo_root, sd = _project_paths(args.project)
+    reg = PrinciplesRegistry(sd / "principles.yml")
+    log = EventLog(sd / "events.jsonl")
+    if args.principle_cmd == "list":
+        fps = reg.load()
+        if getattr(args, "json_out", False):
+            print(json.dumps([p.to_dict() for p in fps], ensure_ascii=False))
+            return 0
+        for p in fps:
+            print(f"{p.id} (rev.{p.revision})  {p.title}  [{p.check_ref}]  {p.axiom}")
+        return 0
+    if args.principle_cmd == "upsert":
+        try:
+            fp, action = reg.upsert_principle(
+                repo_root,
+                title=args.title,
+                axiom=args.axiom,
+                auto_check=args.auto_check,
+                check_ref=args.check_ref,
+                principle_id=args.principle_id,
+                round_id=args.round_id,
+                reason=args.reason,
+                event_log=log,
+            )
+        except PrinciplesError as e:
+            print(f"Principle upsert failed: {e}", file=sys.stderr)
+            return 1
+        reg.sync_to_agents_md(repo_root / "AGENTS.md")
+        print(f"{action.capitalize()} {fp.id} (rev.{fp.revision}) -> {fp.check_ref} (synced AGENTS.md)")
+        return 0
+    if args.principle_cmd == "sync":
+        out = reg.sync_to_agents_md(repo_root / "AGENTS.md")
+        print(f"Synced first principles to {out}")
+        return 0
+    return 2
+
+
 def cmd_beta(args: argparse.Namespace) -> int:
     repo_root, sd = _project_paths(args.project)
     ledger = BetaLedger(sd)
@@ -477,12 +522,16 @@ def cmd_beta(args: argparse.Namespace) -> int:
                 dry_run=args.dry_run,
                 to=args.to,
                 id_type=args.id_type,
+                changes=args.change or None,
+                auto_checks_run=args.auto_check_run or None,
+                revised_principle_ids=args.principle_id or None,
                 event_log=log,
             )
         except (BetaError, FeishuError) as e:
             print(f"Beta send failed: {e}", file=sys.stderr)
             return 1
-        print(f"Sent {rnd.id} ({rnd.version}) status={rnd.status}\n{msg}")
+        print(f"Sent {rnd.id} ({rnd.version}) status={rnd.status} brief={rnd.brief_path}\n{msg}\n")
+        print(render_delivery_brief_markdown(rnd))
         return 0
 
     if args.beta_cmd == "poll":
@@ -524,14 +573,46 @@ def cmd_beta(args: argparse.Namespace) -> int:
                 upgrade_ref=args.upgrade_ref,
                 justification=args.justification,
                 methodology_note=args.methodology_note,
+                principle_id=args.principle_id,
+                principle_title=args.principle_title,
+                principle_axiom=args.principle_axiom,
+                auto_check=args.auto_check,
+                principle_action=args.principle_action,
                 event_log=log,
             )
         except BetaError as e:
             print(f"Beta reflect failed: {e}", file=sys.stderr)
             return 1
+        extra = f" principle={refl.first_principle_id}({refl.first_principle_action})" if refl.first_principle_id else ""
         print(
-            f"Recorded reflection for {refl.feedback_id}: kind={refl.upgrade_kind} ref={refl.upgrade_ref or refl.justification}"
+            f"Recorded reflection for {refl.feedback_id}: kind={refl.upgrade_kind} "
+            f"ref={refl.upgrade_ref or refl.justification}{extra}"
         )
+        return 0
+
+    if args.beta_cmd == "ai-caught":
+        try:
+            issue = ledger.record_ai_caught(
+                repo_root,
+                title=args.title,
+                caught_by=args.caught_by,
+                fix_summary=args.fix_summary,
+                fix_ref=args.fix_ref,
+                principle_id=args.principle_id,
+                event_log=log,
+            )
+        except BetaError as e:
+            print(f"Beta ai-caught failed: {e}", file=sys.stderr)
+            return 1
+        print(f"Recorded {issue.id}: {issue.title} (caught_by={issue.caught_by})")
+        return 0
+
+    if args.beta_cmd == "brief":
+        try:
+            print(ledger.render_delivery_brief(args.round_id))
+        except BetaError as e:
+            print(f"Beta brief failed: {e}", file=sys.stderr)
+            return 1
         return 0
 
     if args.beta_cmd == "approve":
@@ -701,6 +782,22 @@ def build_parser() -> argparse.ArgumentParser:
     sw_st.add_argument("--json", dest="json_out", action="store_true")
     sp.set_defaults(func=cmd_switch)
 
+    sp = sub.add_parser("principle", help="Manage first-principles auto-check invariants")
+    sp.add_argument("--project", default=".")
+    psub = sp.add_subparsers(dest="principle_cmd", required=True)
+    pl = psub.add_parser("list")
+    pl.add_argument("--json", dest="json_out", action="store_true")
+    pu = psub.add_parser("upsert")
+    pu.add_argument("--id", dest="principle_id", default="")
+    pu.add_argument("--title", required=True)
+    pu.add_argument("--axiom", required=True)
+    pu.add_argument("--auto-check", required=True)
+    pu.add_argument("--check-ref", required=True)
+    pu.add_argument("--round-id", default="")
+    pu.add_argument("--reason", default="")
+    psub.add_parser("sync")
+    sp.set_defaults(func=cmd_principle)
+
     sp = sub.add_parser("beta", help="Manage Feishu beta delivery & zero-bother self-evolution loop")
     sp.add_argument("--project", default=".")
     bsub = sp.add_subparsers(dest="beta_cmd", required=True)
@@ -717,6 +814,9 @@ def build_parser() -> argparse.ArgumentParser:
     bsend.add_argument("--to", default=None)
     bsend.add_argument("--id-type", default=None)
     bsend.add_argument("--feishu-config", default=None)
+    bsend.add_argument("--change", action="append", help="Concrete change item (repeatable)")
+    bsend.add_argument("--auto-check-run", action="append", help="Automated check executed (repeatable)")
+    bsend.add_argument("--principle-id", action="append", help="Revised first-principle ID (repeatable)")
     bp = bsub.add_parser("poll")
     bp.add_argument("--round-id", default=None)
     bp.add_argument("--feishu-config", default=None)
@@ -734,6 +834,19 @@ def build_parser() -> argparse.ArgumentParser:
     bref.add_argument("--upgrade-ref", default="")
     bref.add_argument("--justification", default="")
     bref.add_argument("--methodology-note", default="")
+    bref.add_argument("--principle-id", default="")
+    bref.add_argument("--principle-title", default="")
+    bref.add_argument("--principle-axiom", default="")
+    bref.add_argument("--auto-check", default="")
+    bref.add_argument("--principle-action", default="")
+    bai = bsub.add_parser("ai-caught")
+    bai.add_argument("--title", required=True)
+    bai.add_argument("--caught-by", required=True)
+    bai.add_argument("--fix-summary", required=True)
+    bai.add_argument("--fix-ref", default="")
+    bai.add_argument("--principle-id", default="")
+    bbrief = bsub.add_parser("brief")
+    bbrief.add_argument("--round-id", default=None)
     bapp = bsub.add_parser("approve")
     bapp.add_argument("--round-id", default=None)
     bapp.add_argument("--text", default="通过")

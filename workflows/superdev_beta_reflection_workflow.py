@@ -22,6 +22,14 @@ REFLECTION_SCHEMA = {
             "enum": ["extra_read", "extra_action", "extra_reply", "extra_thinking"],
         },
         "why_missed": {"type": "string"},
+        "first_principle_action": {
+            "type": "string",
+            "enum": ["add", "revise", "reinforce"],
+        },
+        "first_principle_id": {"type": "string"},
+        "first_principle_title": {"type": "string"},
+        "first_principle_axiom": {"type": "string"},
+        "auto_check_spec": {"type": "string"},
         "upgrade_kind": {
             "type": "string",
             "enum": ["test_or_gate", "rule_or_checklist", "workflow_or_node", "new_role", "external_only"],
@@ -34,6 +42,11 @@ REFLECTION_SCHEMA = {
     "required": [
         "human_cost",
         "why_missed",
+        "first_principle_action",
+        "first_principle_id",
+        "first_principle_title",
+        "first_principle_axiom",
+        "auto_check_spec",
         "upgrade_kind",
         "proposed_upgrade_ref",
         "justification",
@@ -100,11 +113,12 @@ else:
     architect_prompt = (
         f"You are the Zero-Bother Process Evolution Architect for workspace {_repo_root}.\n"
         f"Human beta feedback received:\n{fb_summary}\n\n"
-        "Inspect .superdev/council.yml, .superdev/rules.yml, .superdev/gate.yml, and AGENTS.md via read_file.\n"
-        "Determine:\n"
+        "Inspect .superdev/principles.yml, .superdev/council.yml, .superdev/rules.yml, .superdev/gate.yml, and AGENTS.md via read_file.\n"
+        "Using FIRST PRINCIPLES reasoning, determine:\n"
         "1. What extra reading, action, reply, or thinking this forced onto the human (`human_cost`).\n"
-        "2. Why our pre-beta pipeline failed to catch it (`why_missed`).\n"
-        "3. The LIGHTEST effective permanent upgrade in strict priority order:\n"
+        "2. Why our pre-beta automated pipeline failed to catch this class of issue (`why_missed`).\n"
+        "3. Which existing first principle in .superdev/principles.yml should be revised/reinforced (`first_principle_action`: add/revise/reinforce, `first_principle_id`), preferring revising/tightening existing principles over endlessly appending slogans, plus the irreducible root truth (`first_principle_axiom`) and the exact automated check (`auto_check_spec`) to embed before future human betas.\n"
+        "4. The LIGHTEST effective permanent upgrade in strict priority order:\n"
         "   test_or_gate > rule_or_checklist > workflow_or_node > new_role > external_only.\n"
         "Only propose `new_role` if existing roles, rules, and tests genuinely cannot cover it, and justify why.\n"
         "Return strict JSON via finish."

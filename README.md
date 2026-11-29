@@ -14,7 +14,7 @@
 - **Permanent Review Council (`council`)**: Git-versioned `.superdev/council.yml` executed in parallel via Antigravity `run_workflow`, with `veto` support and `tree_fingerprint` freshness checks (editing a file automatically invalidates stale PASS verdicts).
 - **UFB Zero-Regression Ledger (`ufb`)**: monotonic `UFB-01..N` user-feedback bugs that cannot verify/close without an existing, backdoor-free regression test and a fresh green gate.
 - **Zero-Backdoor & Evidence Gate (`evidence` + `gate`)**: polyglot `.superdev/gate.yml`, test-deletion blocking, and static backdoor scanning.
-- **Feishu Beta Loop & Zero-Bother Evolution (`feishu` + `beta`)**: sends concise (<=5 lines, <=150 chars) beta releases to Feishu, blocks next-phase progression until human approval, and turns every piece of beta feedback into both a product regression fix (Track B) and a verified zero-bother process upgrade (Track A: `test_or_gate > rule_or_checklist > workflow_or_node > new_role`).
+- **Feishu Beta Loop & First-Principles Self-Evolution (`feishu` + `beta` + `principles`)**: sends concise (`<=5 lines`, `<=150 chars`) beta notices to Feishu, blocks next-phase progression until human approval, distills human feedback into versioned first-principles auto-checks (`.superdev/principles.yml` + `AGENTS.md`), tracks proactively caught AI fixes (with honest `0` allowed when clean), and writes a 3-part delivery brief (`.superdev/beta_briefs/<round>.md`).
 - **Explore vs Strict Mode (`mode`)**: iterate fast during 0->1 prototyping (`explore`), then flip to `strict` so bounded Antigravity `Stop` hooks enforce every invariant without infinite loops.
 
 ---

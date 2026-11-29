@@ -1,6 +1,6 @@
 project: superdev-antigravity
 kind: antigravity-control-tower
-version: 0.2.1
+version: 0.3.0
 mode: strict
 owned_prefixes:
 - superdev_agy/
@@ -140,3 +140,29 @@ tasks:
   - tests/test_agy_hooks_e2e.py
   depends_on:
   - T05-beta-feishu-self-evolution
+- id: T07-first-principles-beta-brief
+  title: First-principles auto-check evolution, AI-caught issue tracking, and 3-part beta delivery brief
+  status: done
+  size: medium
+  files:
+  - superdev_agy/principles.py
+  - superdev_agy/beta.py
+  - superdev_agy/feishu.py
+  - superdev_agy/events.py
+  - superdev_agy/fingerprint.py
+  - superdev_agy/check.py
+  - superdev_agy/installer.py
+  - superdev_agy/agy_hooks.py
+  - superdev_agy/web.py
+  - superdev_agy/cli.py
+  - plugin/skills/superdev-beta/SKILL.md
+  - plugin/rules/AGENTS.md
+  - workflows/superdev_beta_reflection_workflow.py
+  - examples/see_antigravity_lifecycle.py
+  - tests/test_principles.py
+  - tests/test_beta.py
+  - tests/test_feishu.py
+  - tests/test_installer_and_cli.py
+  - tests/test_web.py
+  depends_on:
+  - T06-global-trigger-switch

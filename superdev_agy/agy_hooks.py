@@ -26,6 +26,7 @@ from superdev_agy.evidence import verify_evidence
 from superdev_agy.gate import GatePipeline
 from superdev_agy.intake import IntakeLedger
 from superdev_agy.ledger import atomic_write, find_superdev_dir, load_plan
+from superdev_agy.principles import PrinciplesRegistry
 from superdev_agy.research import KnowledgeBase
 from superdev_agy.reviewer import _is_test_path
 from superdev_agy.rules import RulesRegistry
@@ -137,6 +138,7 @@ def handle_session_start(payload: dict[str, Any]) -> dict[str, Any]:
     roles = CouncilRegistry(sd_dir).load_roles()
     open_ufbs = UfbLedger(sd_dir / "ufb.yml").open_without_test(repo_root)
     rules = RulesRegistry(sd_dir / "rules.yml").load()
+    fps = PrinciplesRegistry(sd_dir / "principles.yml").load()
     kb = KnowledgeBase(sd_dir / "kb.yml")
     ready_tasks = [t.id for t in plan.tasks if t.status == "ready"]
 
@@ -152,6 +154,10 @@ def handle_session_start(payload: dict[str, Any]) -> dict[str, Any]:
         + (f" ({', '.join(u.id for u in open_ufbs[:5])})" if open_ufbs else ""),
         f"- Permanent rules: {len(rules)} (`AGENTS.md` SSOT)",
     ]
+    if fps:
+        lines.append(
+            f"- First principles: {len(fps)} ({', '.join(p.id for p in fps[:5])})"
+        )
     pitfalls = kb.entries("pitfall")
     if pitfalls:
         lines.append("- Known pitfalls: " + "; ".join(f"{p['pattern']}" for p in pitfalls[:3]))

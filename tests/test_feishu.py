@@ -34,6 +34,16 @@ def test_beta_message_redlines_and_formatting():
     assert len(long_msg) <= 150
     assert len(long_msg.splitlines()) <= 5
 
+    digest_msg = format_beta_message(
+        "v0.3.0-beta.1",
+        "完成三段式简报与第一性原理自动检查升级并支持超长摘要自动截断保证消息合规",
+        preview_url="http://127.0.0.1:8780",
+        brief_digest="原理1/改动2/AI自查修1",
+    )
+    assert "摘要：原理1/改动2/AI自查修1" in digest_msg
+    assert len(digest_msg) <= 150
+    assert len(digest_msg.splitlines()) <= 5
+
 
 def test_conservative_reply_classifier():
     assert classify_reply("通过") == "approved"

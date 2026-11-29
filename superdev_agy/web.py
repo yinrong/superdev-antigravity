@@ -17,6 +17,7 @@ from superdev_agy.council import CouncilRegistry
 from superdev_agy.events import EXPERT_DECIDED, EventLog
 from superdev_agy.intake import IntakeLedger
 from superdev_agy.ledger import resolve_project_roots
+from superdev_agy.principles import PrinciplesRegistry
 from superdev_agy.projection import Projection
 from superdev_agy.ufb import UfbLedger
 
@@ -149,6 +150,9 @@ class DecisionWeb:
             "latest": latest.to_dict() if latest else None,
             "rounds": [r.to_dict() for r in ledger.load()],
         }
+
+    def _principles_payload(self) -> list[dict[str, Any]]:
+        return [p.to_dict() for p in PrinciplesRegistry(self.superdev_dir / "principles.yml").load()]
 
     def _render_home(self) -> str:
         pending = self._waiting_decisions()
@@ -285,6 +289,8 @@ class DecisionWeb:
                     self._send_json(200, web._council_payload())
                 elif path == "/api/beta":
                     self._send_json(200, web._beta_payload())
+                elif path == "/api/principles":
+                    self._send_json(200, web._principles_payload())
                 elif path == "/api/state":
                     self._send_json(200, {
                         "tasks": web._tasks_payload(),
@@ -293,6 +299,7 @@ class DecisionWeb:
                         "ufb": web._ufb_payload(),
                         "council": web._council_payload(),
                         "beta": web._beta_payload(),
+                        "principles": web._principles_payload(),
                     })
                 else:
                     self._send_json(404, {"error": f"unknown path: {path}"})

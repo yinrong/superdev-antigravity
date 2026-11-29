@@ -35,3 +35,12 @@ items:
   clarifications: []
   created_at: '2026-11-28T07:35:00+00:00'
   updated_at: '2026-11-28T07:36:00+00:00'
+- id: IN-005
+  text: Distill and revise first-principles auto-checks from human beta feedback (.superdev/principles.yml), record AI-caught self-fixed issues with honest zero allowed, and deliver a 3-part brief with every beta.
+  source: user
+  status: embedded
+  kind: task
+  embedded_ref: plan:T07-first-principles-beta-brief
+  clarifications: []
+  created_at: '2026-11-29T04:46:00+00:00'
+  updated_at: '2026-11-29T04:50:00+00:00'

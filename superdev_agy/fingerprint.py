@@ -33,6 +33,7 @@ IGNORED_DIRS = frozenset({
 IGNORED_SUPERDEV_PREFIXES = (
     ".superdev/.runtime/",
     ".superdev/council_runs/",
+    ".superdev/beta_briefs/",
     ".superdev/projection.db",
     ".superdev/events.jsonl",
     ".superdev/gate_receipt.json",
@@ -79,6 +80,8 @@ def compute_tree_fingerprint(repo_root: str | Path) -> str:
             or rel_dir.startswith(".superdev/.runtime/")
             or rel_dir == ".superdev/council_runs"
             or rel_dir.startswith(".superdev/council_runs/")
+            or rel_dir == ".superdev/beta_briefs"
+            or rel_dir.startswith(".superdev/beta_briefs/")
         ):
             dirnames[:] = []
             continue

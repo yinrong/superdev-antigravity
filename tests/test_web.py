@@ -10,6 +10,7 @@ from superdev_agy.fingerprint import compute_tree_fingerprint
 from superdev_agy.gate import GatePipeline, GateStep
 from superdev_agy.installer import init_project
 from superdev_agy.intake import IntakeLedger
+from superdev_agy.principles import PrinciplesRegistry
 from superdev_agy.projection import Projection
 from superdev_agy.web import DecisionWeb
 
@@ -81,6 +82,20 @@ def test_web_console_endpoints_auth_and_xss_escape(tmp_path):
             bdata = json.loads(r.read().decode())
             assert bdata["can_advance_next_phase"] is False
             assert bdata["latest"]["id"] == "BETA-R01"
+
+        PrinciplesRegistry(sd / "principles.yml").upsert_principle(
+            tmp_path,
+            title="API Check",
+            axiom="Always verify endpoints",
+            auto_check="README smoke check",
+            check_ref="file:AGENTS.md",
+        )
+        with urllib.request.urlopen(f"{base}/api/principles?token=secret-tok", timeout=5) as r:
+            pdata = json.loads(r.read().decode())
+            assert len(pdata) == 1 and pdata[0]["id"] == "FP-01"
+        with urllib.request.urlopen(f"{base}/api/state?token=secret-tok", timeout=5) as r:
+            sdata = json.loads(r.read().decode())
+            assert len(sdata["principles"]) == 1
 
         req_fb = urllib.request.Request(
             f"{base}/api/beta/feedback?token=secret-tok",

@@ -175,7 +175,7 @@ def main() -> int:
     say("FEEDBACK", f"Received {r1_fb.feedbacks[0].id} -> auto-created {r1_fb.feedbacks[0].ufb_id}")
     assert agy_hooks.handle_stop(stop_payload)["decision"] == "continue"
 
-    # Track A: zero-bother process upgrade (rule + AGENTS.md + KB pitfall)
+    # Track A: zero-bother process upgrade + first-principles auto-check (principles.yml + rules + AGENTS.md + KB)
     RulesRegistry(sd / "rules.yml").add_rule(
         "R-entry",
         "One-Click Entry Link",
@@ -192,15 +192,27 @@ def main() -> int:
         upgrade_kind="rule_or_checklist",
         upgrade_ref="rule:R-entry",
         methodology_note="Require one-click entry URL check before every beta send",
+        principle_title="Zero-Hunt Direct Entry",
+        principle_axiom="Users must never hunt for entry URLs or runtime config; every launch path must be one-click verifiable before beta.",
+        auto_check="Assert beta notice includes live preview URL via rule:R-entry & route test",
         event_log=log,
     )
-    say("EVOLVE", "Track A reflection recorded (rule:R-entry + kb.yml pitfall distilled)")
+    say("EVOLVE", "Track A reflection + first principle FP-01 recorded (AGENTS.md + kb.yml updated)")
 
-    # Track B: add non-backdoor regression test for UFB-02, re-run gate & council, re-send R2
+    # Track B: add non-backdoor regression test for UFB-02, record AI-caught fix, re-run gate & council, re-send R2
     (tests_dir / "test_entry_ufb02.py").write_text(
         "def test_entry_route(): assert 'http' in 'http://127.0.0.1:8780'\n", encoding="utf-8"
     )
     ufb.link_test("UFB-02", "tests/test_entry_ufb02.py")
+    beta.record_ai_caught(
+        tmp,
+        title="Direct launch route missing health assertion",
+        caught_by="test_entry_ufb02 + pre-beta self-check",
+        fix_summary="Added explicit http entry route assertion test before re-send",
+        fix_ref="test:tests/test_entry_ufb02.py",
+        principle_id="FP-01",
+        event_log=log,
+    )
     _, receipt2 = pipe.run_and_record(tmp, event_log=log)
     ufb.mark_verified("UFB-02", tmp, receipt2.tree_fingerprint, event_log=log)
     fp2 = compute_tree_fingerprint(tmp)
@@ -216,8 +228,20 @@ def main() -> int:
         version="v0.1.0-beta.2",
         summary="附直达入口与回归测试",
         preview_url="http://127.0.0.1:8780",
+        changes=["Add one-click clickable preview URL", "Add automated route regression test_entry_ufb02.py"],
         transport=transport,
         event_log=log,
+    )
+    assert r2_beta.delivery_brief is not None
+    assert len(r2_beta.delivery_brief.revised_principles) == 1
+    assert len(r2_beta.delivery_brief.ai_caught_issues) == 1
+    assert (tmp / r2_beta.brief_path).is_file()
+    say(
+        "BRIEF",
+        f"Generated 3-part brief {r2_beta.brief_path}: "
+        f"principles={len(r2_beta.delivery_brief.revised_principles)}, "
+        f"changes={len(r2_beta.delivery_brief.changes)}, "
+        f"ai_caught={len(r2_beta.delivery_brief.ai_caught_issues)}",
     )
     transport.queue_reply("通过")
     r2_done, outcome2 = beta.poll_feishu(tmp, transport, event_log=log)

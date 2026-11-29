@@ -226,18 +226,28 @@ def format_beta_message(
     *,
     preview_url: str = "",
     reply_hint: str = "回复：通过 或直接发意见",
+    brief_digest: str = "",
 ) -> str:
     """Format a concise beta release message guaranteed to fit <=5 lines and <=150 chars."""
     ver = (version or "beta").strip()
     hint = (reply_hint or "回复：通过 或直接发意见").strip()
     url_line = f"体验：{preview_url.strip()}" if preview_url.strip() else ""
+    clean_digest = " ".join((brief_digest or "").split())
+    digest_line = f"摘要：{clean_digest}" if clean_digest else ""
     prefix = f"【内测 {ver}】"
-    fixed_len = len(prefix) + len(hint) + (len(url_line) + 1 if url_line else 0) + 1
+    static_overhead = len(prefix) + len(hint) + (len(url_line) + 1 if url_line else 0) + 1
+    if digest_line:
+        max_digest = max(8, MAX_CHARS - static_overhead - 10)
+        if len(digest_line) > max_digest:
+            digest_line = digest_line[: max(4, max_digest - 1)] + "…"
+    fixed_len = static_overhead + (len(digest_line) + 1 if digest_line else 0)
     avail = max(8, MAX_CHARS - fixed_len)
     clean_sum = " ".join((summary or "请验收本次更新").split())
     if len(clean_sum) > avail:
         clean_sum = clean_sum[: max(1, avail - 1)] + "…"
     lines = [f"{prefix}{clean_sum}"]
+    if digest_line:
+        lines.append(digest_line)
     if url_line:
         lines.append(url_line)
     lines.append(hint)

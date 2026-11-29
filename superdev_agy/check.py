@@ -106,10 +106,13 @@ def check_project(project_dir: str | Path) -> list[str]:
         problems.append(f"Intake ledger invalid: {e}")
 
     # Rule 12: Beta ledger schema & reflection upgrade_ref integrity
+    beta_rounds = []
     try:
         from superdev_agy.beta import BetaError, BetaLedger, verify_upgrade_ref
 
-        beta_rounds = BetaLedger(sd_dir).load()
+        beta_ledger = BetaLedger(sd_dir)
+        beta_rounds = beta_ledger.load()
+        pending_ai = beta_ledger.load_pending_ai_caught()
         for br in beta_rounds:
             if br.status == "evolving":
                 missing = br.unreflected_feedback_ids()
@@ -124,6 +127,42 @@ def check_project(project_dir: str | Path) -> list[str]:
                         problems.append(f"Beta round {br.id} reflection {ref.feedback_id}: {e}")
     except BetaError as e:
         problems.append(f"Beta ledger invalid: {e}")
+        pending_ai = []
+
+    # Rule 13: First-principles auto-check refs & AI-caught fix_ref integrity
+    try:
+        from superdev_agy.beta import BetaError, verify_upgrade_ref
+        from superdev_agy.principles import PrinciplesError, PrinciplesRegistry
+
+        fp_list = PrinciplesRegistry(sd_dir / "principles.yml").load()
+        fp_ids = {fp.id for fp in fp_list}
+        for fp in fp_list:
+            try:
+                verify_upgrade_ref(repo_root, "rule_or_checklist", fp.check_ref)
+            except BetaError as e:
+                problems.append(f"First principle {fp.id} check_ref invalid: {e}")
+
+        for br in beta_rounds:
+            for ref in br.reflections:
+                if ref.first_principle_id and ref.first_principle_id not in fp_ids:
+                    problems.append(
+                        f"Beta round {br.id} reflection {ref.feedback_id} references missing principle {ref.first_principle_id}"
+                    )
+            if br.delivery_brief is not None:
+                for ai in br.delivery_brief.ai_caught_issues:
+                    if ai.fix_ref:
+                        try:
+                            verify_upgrade_ref(repo_root, "test_or_gate", ai.fix_ref)
+                        except BetaError as e:
+                            problems.append(f"Beta round {br.id} AI-caught {ai.id} fix_ref invalid: {e}")
+        for ai in pending_ai:
+            if ai.fix_ref:
+                try:
+                    verify_upgrade_ref(repo_root, "test_or_gate", ai.fix_ref)
+                except BetaError as e:
+                    problems.append(f"Pending AI-caught {ai.id} fix_ref invalid: {e}")
+    except PrinciplesError as e:
+        problems.append(f"Principles ledger invalid: {e}")
 
     return problems
 

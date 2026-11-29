@@ -28,10 +28,10 @@ When `.superdev/plan.yml` exists in the workspace (and the switch is enabled), f
 5. **Two-Red Research Discipline**
    - After two consecutive test failures on a task, stop guessing: roll back to the green baseline, consult `.superdev/kb.yml`, and cite concrete research findings before trying a new direction.
 
-6. **Feishu Beta Delivery & Zero-Bother Process Self-Evolution (`superdev-beta`)**
-   - After each iteration passes gate and Review Council, send a concise beta notice via `superdev-agy beta send` (<=5 lines, <=150 chars) and wait cleanly for human feedback (`awaiting_feedback`).
+6. **Feishu Beta Delivery, First-Principles Auto-Check & 3-Part Brief (`superdev-beta`)**
+   - After each iteration passes gate and Review Council, run `superdev-agy beta send --change ...` to send a concise Feishu notice (<=5 lines, <=150 chars), persist the full 3-part delivery brief to `.superdev/beta_briefs/<round_id>.md` (revised first principles, concrete changes, AI-caught & self-fixed issues with honest `0` allowed when clean), and wait cleanly (`awaiting_feedback`).
    - Next phase is locked (`superdev-agy beta can-advance`) until the human approves the beta.
    - Whenever beta feedback arrives, execute BOTH tracks before re-sending or closing:
-     - **Track A (Zero-Bother Reflection)**: diagnose what extra reading/action/reply/thinking the human suffered and permanently upgrade the lightest effective layer (`test_or_gate` > `rule_or_checklist` > `workflow_or_node` > `new_role`) with a verified `upgrade_ref` via `superdev-agy beta reflect`.
-     - **Track B (Fix & Regression)**: fix the issue, link a non-backdoor `UFB-XX` test, re-run `gate run` + `superdev_council_workflow.py`, and re-send the updated beta.
+     - **Track A (First-Principles Auto-Check & Zero-Bother Reflection)**: distill or revise the irreducible first principle and automated check in `.superdev/principles.yml` (synced to `AGENTS.md`), and permanently upgrade the lightest effective layer (`test_or_gate` > `rule_or_checklist` > `workflow_or_node` > `new_role`) with a verified `upgrade_ref` via `superdev-agy beta reflect`.
+     - **Track B (Fix, AI Self-Check Log & Regression)**: fix the issue, link a non-backdoor `UFB-XX` test, record any real issues caught by automated checks (`superdev-agy beta ai-caught`), re-run `gate run` + `superdev_council_workflow.py`, and re-send the updated beta with its 3-part brief.
 
