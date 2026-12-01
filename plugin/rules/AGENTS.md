@@ -35,3 +35,14 @@ When `.superdev/plan.yml` exists in the workspace (and the switch is enabled), f
      - **Track A (First-Principles Auto-Check & Zero-Bother Reflection)**: distill or revise the irreducible first principle and automated check in `.superdev/principles.yml` (synced to `AGENTS.md`), and permanently upgrade the lightest effective layer (`test_or_gate` > `rule_or_checklist` > `workflow_or_node` > `new_role`) with a verified `upgrade_ref` via `superdev-agy beta reflect`.
      - **Track B (Fix, AI Self-Check Log & Regression)**: fix the issue, link a non-backdoor `UFB-XX` test, record any real issues caught by automated checks (`superdev-agy beta ai-caught`), re-run `gate run` + `superdev_council_workflow.py`, and re-send the updated beta with its 3-part brief.
 
+7. **Environment Portability & `deps/` Contract**
+   - Every repository MUST document and script all external dependencies, system prerequisites, and brand-new environment setup under `deps/` (`deps/README.md`, `deps/manifest.json`, `deps/bootstrap.sh`, `deps/bootstrap.ps1`, and `deps/.env.example`).
+   - Reusable standalone dependencies MUST be published as independent GitHub repositories and referenced from `deps/manifest.json`; project-specific or non-standalone helpers belong under `deps/<name>/`.
+   - Never hardcode single-OS executable/font paths (e.g. `C:\Program Files\...`, `C:\Windows\Fonts\...`) or commit real secrets/PII into `deps/` (`deps/.env` is forbidden; only `deps/.env.example` variable names are allowed). Desktop-only verification (such as `windows-mcp`) MUST be OS-conditional with a cross-platform headless fallback on Linux/cloud environments.
+
+8. **Git-Branch WIP Handoff & Universal Norm Placement**
+   - Never create a `handoff/` directory anywhere in a repository, and never commit `HANDOFF.md` or `.superdev/HANDOFF.md` on `main` or `master`.
+   - Unfinished work-in-progress and environment-migration checkpoints MUST live on a dedicated Git branch (e.g. `wip/<topic>` or `handoff/<milestone>`). Temporary handoff notes are permitted only on that WIP branch and MUST be removed before merging into `main` or `master`.
+   - Universal engineering and workflow norms MUST be authored in `superdev-antigravity` (`plugin/rules/AGENTS.md` + enforceable checks in `superdev_agy/check.py`) rather than duplicated ad-hoc per project.
+
+

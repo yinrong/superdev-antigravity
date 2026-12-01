@@ -545,6 +545,47 @@ def cmd_beta(args: argparse.Namespace) -> int:
         print(f"round={rnd.id} status={rnd.status} outcome={outcome or 'no_new_reply'}")
         return 0
 
+    if args.beta_cmd == "history":
+        try:
+            cfg = load_feishu_config(args.feishu_config)
+            msgs = OpenApiFeishuTransport(cfg).fetch_history(
+                chat_id=args.chat_id or "",
+                limit=args.limit,
+            )
+        except FeishuError as e:
+            print(f"Feishu history failed: {e}", file=sys.stderr)
+            return 1
+        payload = [
+            {
+                "message_id": m.message_id,
+                "chat_id": m.chat_id,
+                "sender_id": m.sender_id,
+                "sender_type": m.sender_type,
+                "msg_type": m.msg_type,
+                "text": m.text,
+                "image_key": m.image_key,
+                "create_time_ms": m.create_time_ms,
+            }
+            for m in msgs
+        ]
+        print(json.dumps({"count": len(payload), "messages": payload}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.beta_cmd == "fetch-media":
+        try:
+            cfg = load_feishu_config(args.feishu_config)
+            dest = OpenApiFeishuTransport(cfg).download_resource(
+                args.message_id,
+                args.file_key,
+                args.output,
+                resource_type=args.resource_type,
+            )
+        except FeishuError as e:
+            print(f"Feishu fetch-media failed: {e}", file=sys.stderr)
+            return 1
+        print(json.dumps({"ok": True, "path": str(dest), "bytes": dest.stat().st_size}, ensure_ascii=False))
+        return 0
+
     if args.beta_cmd == "receive":
         try:
             rnd, outcome = ledger.receive_reply(
@@ -820,6 +861,16 @@ def build_parser() -> argparse.ArgumentParser:
     bp = bsub.add_parser("poll")
     bp.add_argument("--round-id", default=None)
     bp.add_argument("--feishu-config", default=None)
+    bhist = bsub.add_parser("history", help="Read recent Feishu messages including post/image keys")
+    bhist.add_argument("--chat-id", default="")
+    bhist.add_argument("--limit", type=int, default=10)
+    bhist.add_argument("--feishu-config", default=None)
+    bmedia = bsub.add_parser("fetch-media", help="Download a Feishu image/file attachment via FEISHU_* env vars")
+    bmedia.add_argument("message_id")
+    bmedia.add_argument("file_key")
+    bmedia.add_argument("output")
+    bmedia.add_argument("--type", dest="resource_type", choices=["image", "file"], default="image")
+    bmedia.add_argument("--feishu-config", default=None)
     brec = bsub.add_parser("receive")
     brec.add_argument("text")
     brec.add_argument("--round-id", default=None)

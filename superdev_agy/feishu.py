@@ -129,6 +129,8 @@ class IncomingMessage:
     sender_type: str
     text: str
     create_time_ms: int
+    msg_type: str = "text"
+    image_key: str = ""
 
 
 class FeishuTransport(Protocol):
@@ -300,16 +302,60 @@ def _http_json(
         raise FeishuError(f"Feishu network error calling {url}: {e.reason}") from e
 
 
-def _parse_text_body(raw_content: str, msg_type: str) -> str:
+def _parse_message_body(raw_content: str, msg_type: str) -> tuple[str, str]:
+    """Return (readable_text, first_image_key) for text, post rich-text, and image messages."""
     if not raw_content:
-        return ""
+        return "", ""
     try:
         parsed = json.loads(raw_content)
-        if msg_type == "text" and isinstance(parsed, dict):
-            return str(parsed.get("text") or "")
-        return json.dumps(parsed, ensure_ascii=False)
     except ValueError:
-        return raw_content
+        return raw_content, ""
+    if not isinstance(parsed, dict):
+        return raw_content, ""
+    if msg_type == "text":
+        return str(parsed.get("text") or ""), ""
+    if msg_type == "image":
+        img_key = str(parsed.get("image_key") or "").strip()
+        return (f"[image:{img_key}]" if img_key else "[image]"), img_key
+    if msg_type == "post":
+        parts: list[str] = []
+        img_key = ""
+        title = str(parsed.get("title") or "").strip()
+        if title:
+            parts.append(title)
+        rows = parsed.get("content")
+        if not isinstance(rows, list):
+            for loc in parsed.values():
+                if isinstance(loc, dict) and isinstance(loc.get("content"), list):
+                    if not title and loc.get("title"):
+                        parts.append(str(loc["title"]).strip())
+                    rows = loc["content"]
+                    break
+        if isinstance(rows, list):
+            for row in rows:
+                if not isinstance(row, list):
+                    continue
+                line_chunks: list[str] = []
+                for node in row:
+                    if not isinstance(node, dict):
+                        continue
+                    tag = str(node.get("tag") or "")
+                    if tag in ("text", "a") and node.get("text"):
+                        line_chunks.append(str(node["text"]))
+                    elif tag == "img" and node.get("image_key"):
+                        k = str(node["image_key"]).strip()
+                        if not img_key:
+                            img_key = k
+                        line_chunks.append(f"[image:{k}]")
+                if line_chunks:
+                    parts.append("".join(line_chunks))
+        return "\n".join(parts).strip(), img_key
+    return json.dumps(parsed, ensure_ascii=False), ""
+
+
+def _parse_text_body(raw_content: str, msg_type: str) -> str:
+    text, _ = _parse_message_body(raw_content, msg_type)
+    return text
 
 
 class OpenApiFeishuTransport:
@@ -413,7 +459,8 @@ class OpenApiFeishuTransport:
             if ct_ms < since_ms:
                 continue
             body = it.get("body") or {}
-            msg_text = _parse_text_body(str(body.get("content") or ""), str(it.get("msg_type") or ""))
+            mtype = str(it.get("msg_type") or "text")
+            msg_text, img_key = _parse_message_body(str(body.get("content") or ""), mtype)
             out.append(
                 IncomingMessage(
                     message_id=str(it.get("message_id") or ""),
@@ -422,10 +469,93 @@ class OpenApiFeishuTransport:
                     sender_type=sender_type,
                     text=msg_text.strip(),
                     create_time_ms=ct_ms,
+                    msg_type=mtype,
+                    image_key=img_key,
                 )
             )
         out.sort(key=lambda m: m.create_time_ms)
         return out
+
+    def fetch_history(
+        self, chat_id: str = "", *, limit: int = 10
+    ) -> list[IncomingMessage]:
+        """Fetch recent non-deleted messages (both user and bot, including image/post)."""
+        target_chat = (chat_id or self.config.default_p2p_chat_id).strip()
+        if not target_chat:
+            raise FeishuConfigError("No chat_id available to read Feishu history")
+        token = self._tenant_token()
+        qs = urllib.parse.urlencode({
+            "container_id_type": "chat",
+            "container_id": target_chat,
+            "sort_type": "ByCreateTimeDesc",
+            "page_size": max(1, min(limit, 50)),
+        })
+        url = f"{self.config.domain}/open-apis/im/v1/messages?{qs}"
+        res = _http_json("GET", url, token=token)
+        if res.get("code", 0) != 0:
+            raise FeishuError(f"Feishu history failed: {res.get('msg') or res.get('code')}")
+        items = (res.get("data") or {}).get("items") or []
+        out: list[IncomingMessage] = []
+        for it in items:
+            if it.get("deleted"):
+                continue
+            sender = it.get("sender") or {}
+            ct_raw = str(it.get("create_time") or "0")
+            ct_ms = int(ct_raw) if ct_raw.isdigit() else 0
+            body = it.get("body") or {}
+            mtype = str(it.get("msg_type") or "text")
+            msg_text, img_key = _parse_message_body(str(body.get("content") or ""), mtype)
+            out.append(
+                IncomingMessage(
+                    message_id=str(it.get("message_id") or ""),
+                    chat_id=target_chat,
+                    sender_id=str(sender.get("id") or ""),
+                    sender_type=str(sender.get("sender_type") or ""),
+                    text=msg_text.strip(),
+                    create_time_ms=ct_ms,
+                    msg_type=mtype,
+                    image_key=img_key,
+                )
+            )
+        out.sort(key=lambda m: m.create_time_ms)
+        return out
+
+    def download_resource(
+        self,
+        message_id: str,
+        file_key: str,
+        out_path: str | Path,
+        *,
+        resource_type: str = "image",
+        timeout: float = 30.0,
+    ) -> Path:
+        """Download an image or file attachment from a Feishu message using stdlib urllib."""
+        mid = (message_id or "").strip()
+        fkey = (file_key or "").strip()
+        if not mid or not fkey:
+            raise FeishuError("message_id and file_key are required to download Feishu media")
+        rtype = "file" if str(resource_type).strip().lower() == "file" else "image"
+        token = self._tenant_token()
+        qs = urllib.parse.urlencode({"type": rtype})
+        url = (
+            f"{self.config.domain}/open-apis/im/v1/messages/"
+            f"{urllib.parse.quote(mid, safe='')}/resources/{urllib.parse.quote(fkey, safe='')}?{qs}"
+        )
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = resp.read()
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="replace")
+            raise FeishuError(f"Feishu media HTTP {e.code} calling {url}: {err_body[:300]}") from e
+        except urllib.error.URLError as e:
+            raise FeishuError(f"Feishu media network error calling {url}: {e.reason}") from e
+        if not data:
+            raise FeishuError(f"Empty media response for message_id={mid} file_key={fkey}")
+        dest = Path(out_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        return dest
 
 
 class MockFeishuTransport:

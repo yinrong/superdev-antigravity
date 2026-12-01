@@ -4,10 +4,12 @@ import urllib.request
 import pytest
 
 from superdev_agy.feishu import (
+    FeishuConfig,
     FeishuConfigError,
     FeishuMessageError,
     MockFeishuTransport,
     OpenApiFeishuTransport,
+    _parse_message_body,
     classify_reply,
     format_beta_message,
     load_feishu_config,
@@ -58,6 +60,39 @@ def test_conservative_reply_classifier():
     assert classify_reply("可以不过有个问题") == "feedback"
     assert classify_reply("lgtm?") == "feedback"
     assert classify_reply("首屏加载太慢") == "feedback"
+
+
+def test_parse_post_and_image_and_download_resource(monkeypatch, tmp_path):
+    post_json = json.dumps({
+        "title": "实机反馈",
+        "content": [
+            [{"tag": "text", "text": "按钮太小"}, {"tag": "img", "image_key": "img_v3_demo_001"}],
+        ],
+    }, ensure_ascii=False)
+    txt, key = _parse_message_body(post_json, "post")
+    assert "实机反馈" in txt and "按钮太小" in txt
+    assert key == "img_v3_demo_001"
+
+    img_txt, img_key = _parse_message_body(json.dumps({"image_key": "img_v3_shot"}), "image")
+    assert img_key == "img_v3_shot" and "img_v3_shot" in img_txt
+
+    cfg = FeishuConfig(app_id="cli_test", app_secret="sec_test", default_p2p_chat_id="oc_demo")
+    tr = OpenApiFeishuTransport(cfg)
+    monkeypatch.setattr(tr, "_tenant_token", lambda: "t-token-demo")
+
+    class _FakeResp:
+        def __init__(self, raw: bytes):
+            self._raw = raw
+        def read(self):
+            return self._raw
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=30.0: _FakeResp(b"\x89PNG\r\nfake"))
+    out = tr.download_resource("om_123", "img_v3_shot", tmp_path / "shot.png")
+    assert out.is_file() and out.read_bytes().startswith(b"\x89PNG")
 
 
 def test_load_feishu_config_and_openapi_transport(tmp_path, monkeypatch):

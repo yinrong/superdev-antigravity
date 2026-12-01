@@ -29,9 +29,13 @@ Use this skill at the end of every iteration before advancing to the next milest
      2. Concrete changes shipped
      3. AI-caught & self-fixed new issues (or honest `0` + list of executed checks)
    - Blocks duplicate sends while `awaiting_feedback`; `Stop` hook allows clean idle pause while `can_advance_next_phase` remains `False`.
-3. **Receive Feedback (`poll` or `receive`)**:
+3. **Receive Feedback (`poll`, `history`, `fetch-media`, or `receive`)**:
    ```bash
    superdev-agy beta poll
+   # inspect recent messages (including post rich-text & image keys) purely via FEISHU_* env vars:
+   superdev-agy beta history --limit 10
+   # download a user-sent screenshot from Feishu without any local MCP/CLI dependency:
+   superdev-agy beta fetch-media <message_id> <image_key> .tmp/feishu_shot.png
    # or record directly when user replied in chat:
    superdev-agy beta receive "<user reply>"
    ```

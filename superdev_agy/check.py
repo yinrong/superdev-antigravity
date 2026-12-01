@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Callable
@@ -164,7 +166,84 @@ def check_project(project_dir: str | Path) -> list[str]:
     except PrinciplesError as e:
         problems.append(f"Principles ledger invalid: {e}")
 
+    # Rule 14: Git-branch WIP handoff hygiene (no handoff/ dir anywhere; no HANDOFF.md on main/master)
+    _check_handoff_branch_hygiene(repo_root, sd_dir, problems.append)
+
+    # Rule 15: deps/ environment portability & zero-secret contract
+    _check_deps_contract(repo_root, problems.append)
+
     return problems
+
+
+_MAIN_BRANCHES = frozenset({"main", "master"})
+_DEPS_SECRET_PATTERNS = (
+    (re.compile(r"FEISHU_APP_SECRET\s*=\s*(?!$|your_|<|changeme|\$\{)[A-Za-z0-9_\-]{12,}"), "hardcoded FEISHU_APP_SECRET"),
+    (re.compile(r'["\']app_secret["\']\s*:\s*["\'](?!$|your_|<|changeme)[A-Za-z0-9_\-]{12,}["\']'), "hardcoded app_secret"),
+    (re.compile(r"[A-Za-z]:\\Users\\[^\\\s\"']+\\"), "personal Windows user path PII"),
+)
+
+
+def _current_git_branch(repo_root: Path) -> str:
+    if not (repo_root / ".git").exists():
+        return ""
+    for cmd in (
+        ["git", "symbolic-ref", "--short", "HEAD"],
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+    ):
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=str(repo_root),
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return proc.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    return ""
+
+
+def _check_handoff_branch_hygiene(repo_root: Path, sd_dir: Path, add: _Add) -> None:
+    for bad_dir in (repo_root / "handoff", sd_dir / "handoff"):
+        if bad_dir.is_dir():
+            rel = bad_dir.relative_to(repo_root).as_posix()
+            add(f"Handoff directory is forbidden ({rel}/): store WIP checkpoints on a Git branch instead")
+
+    branch = _current_git_branch(repo_root)
+    if branch in _MAIN_BRANCHES:
+        for handoff_file in (repo_root / "HANDOFF.md", sd_dir / "HANDOFF.md"):
+            if handoff_file.is_file():
+                rel = handoff_file.relative_to(repo_root).as_posix()
+                add(
+                    f"Handoff file {rel} is forbidden on branch '{branch}': "
+                    "move unfinished WIP handoff notes to a dedicated Git branch"
+                )
+
+
+def _check_deps_contract(repo_root: Path, add: _Add) -> None:
+    deps_dir = repo_root / "deps"
+    if not deps_dir.is_dir():
+        return
+    if not (deps_dir / "README.md").is_file():
+        add("deps/ exists but deps/README.md is missing (document all dependencies & environment bootstrap steps)")
+    if (deps_dir / ".env").is_file():
+        add("deps/.env must never exist in repository (use deps/.env.example with placeholder values only)")
+    for path in sorted(deps_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        if path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".exe", ".bin", ".gz", ".zip"):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        rel = path.relative_to(repo_root).as_posix()
+        for pat, label in _DEPS_SECRET_PATTERNS:
+            if pat.search(text):
+                add(f"deps/ hygiene violation in {rel}: detected {label}")
+                break
 
 
 def _check_task_count(plan: Plan, add: _Add) -> None:
